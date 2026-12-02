@@ -197,6 +197,28 @@ export const PANELS_CSS = `/* ---------- 0.2: sub navigation, dashboards, insigh
 [data-dsh-study] .study-quiz-test .study-ghost { padding: 3px 8px; font-size: 12px; }
 [data-dsh-study] .study-quiz-start { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 18px; border: 1px solid var(--s-border); border-radius: 4px; background: var(--s-surface); }
 [data-dsh-study] .study-quiz-runner { display: flex; flex-direction: column; gap: 12px; }
+/* 过关测试的浮标：锚点与阅读页的鲸鱼同一角落，气泡从它肩上冒出来。
+   两个类名是为了压过 rail.ts 里 .study-sprite 的 cursor: grab（那份在后）。 */
+[data-dsh-study] .study-sprite.study-quiz-sprite,
+[data-dsh-study] .study-sprite.study-quiz-sprite:active { cursor: pointer; }
+[data-dsh-study] .study-quiz-nudge {
+  position: absolute;
+  right: 0;
+  bottom: 66px;
+  width: 190px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--s-border);
+  background: var(--s-surface);
+  box-shadow: var(--s-shadow-lg);
+  font-size: 12.5px;
+  line-height: 1.6;
+  text-align: left;
+  color: var(--s-text);
+}
+/* 贴在左边时气泡得往右长，否则被推出屏幕。 */
+[data-dsh-study] .study-guide[data-dock='left'] .study-quiz-nudge { right: auto; left: 0; }
 [data-dsh-study] .study-quiz-progress { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; }
 [data-dsh-study] .study-quiz-progress-num { color: var(--s-faint); font-size: 11.5px; }
 [data-dsh-study] .study-quiz-question { margin: 8px 0 10px; font-family: var(--s-reading-font); font-size: 15px; font-weight: 500; line-height: 1.8; }

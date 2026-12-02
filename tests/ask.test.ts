@@ -64,6 +64,14 @@ test('a long selected passage is context, not part of the question length cap', 
   assert.ok(capture[0]!.user.endsWith('## 读者的问题\n这里为什么这样？'))
 })
 
+test('a judged question plus its answer fits under the 10k quote cap', async () => {
+  const capture: { system: string; user: string }[] = []
+  // 8k: a long stem, options and a reference answer still travel whole.
+  const quote = '选'.repeat(8_000)
+  await ask(fakeService(capture), { material: 'm', unit: 'u', question: '这题为什么？', quote })
+  assert.ok(capture[0]!.user.includes(quote), 'a 8k quote reaches the model uncut')
+})
+
 test('the typed question keeps its 400-character cap', async () => {
   const capture: { system: string; user: string }[] = []
   await assert.rejects(

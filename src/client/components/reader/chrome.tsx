@@ -86,23 +86,30 @@ export function AskPanel({
   mid,
   uid,
   page,
+  title,
   seed,
+  defaultQuestion,
   action,
   context,
   onClose,
 }: {
   mid: string
   uid: string
-  page: number
+  /** Omitted by the practice screen: its seed is a question, not a page. */
+  page?: number
+  /** Replaces the default head label, e.g. 这道题 on the practice screen. */
+  title?: string
   /** The passage the reader selected; it travels with the question. */
   seed?: string
+  /** The question the window opens with; the reader can still edit it. */
+  defaultQuestion?: string
   /** A one-shot instruction from the selection bar; runs as soon as it opens. */
   action?: QuickAction
   /** How much of the section rides along with the passage. */
   context?: SelectionContext
   onClose: () => void
 }): ReactElement {
-  const [question, setQuestion] = useState(action?.prompt ?? '')
+  const [question, setQuestion] = useState(defaultQuestion ?? action?.prompt ?? '')
   const [answer, setAnswer] = useState<string | null>(null)
   const [truncated, setTruncated] = useState(false)
   const [usage, setUsage] = useState<{ inputTokens?: number; outputTokens?: number; cost?: number; currency?: string; priceSource?: 'api' | 'user' | 'mixed' | 'none' } | null>(null)
@@ -148,7 +155,7 @@ export function AskPanel({
       }>('/ask', {
         mid,
         uid,
-        page,
+        ...(page === undefined ? {} : { page }),
         ...(mode === 'auto' && action !== undefined ? { action: action.prompt } : { question: text }),
         ...(seed === undefined ? {} : { quote: seed }),
         ...(context === undefined ? {} : { context }),
@@ -177,7 +184,12 @@ export function AskPanel({
     <div className="study-ask" role="dialog" aria-label="问一句">
       <div className="study-ask-head">
         <span title={action?.prompt}>
-          {action === undefined ? `p${String(page)} 这一段，说给我听听` : `${action.label} · p${String(page)}`}
+          {title ??
+            (action === undefined
+              ? page === undefined
+                ? '这一段，说给我听听'
+                : `p${String(page)} 这一段，说给我听听`
+              : `${action.label} · p${String(page)}`)}
         </span>
         {seed === undefined ? null : (
           <button type="button" className="study-ask-copy" onClick={() => void copySeed()}>

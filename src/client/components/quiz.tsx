@@ -325,6 +325,8 @@ export function QuizRunner({
 
       {view !== null && view.session.status === 'active' && view.item !== undefined ? (
         <ActiveRun
+          mid={scope.mid}
+          uid={scope.uid}
           view={view}
           feedback={feedback}
           answer={answer}

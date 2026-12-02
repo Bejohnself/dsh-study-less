@@ -5,16 +5,21 @@
  * step. They take everything through props, so the runner stays the only state
  * owner. Nothing here shows past questions — they are not kept.
  */
-import {useEffect, useState} from 'react'
-import type {ReactElement} from 'react'
+import {useEffect, useRef, useState} from 'react'
+import type {PointerEvent as ReactPointerEvent, ReactElement} from 'react'
 import type {QuizFeedbackView, QuizPointView, QuizSessionIndexView, QuizSessionSummary, QuizSessionView} from '../../core/views.ts'
 import type {QuizSelfGrade} from '../../core/types.ts'
 import {errorText} from '../api.ts'
+import {composeQuizAskSeed, pickNudge} from '../quizAsk.ts'
 import {InlineMarkdown, Markdown, ProgressBar} from './ui.tsx'
 import {UsageNote} from './usage.tsx'
+import {AskPanel, Mascot} from './reader/chrome.tsx'
+import {type DockEdge, type Spot, clampSpot, dockTop, edgeOf} from '../guideAnchor.ts'
 import {isDevMode} from '../dev.ts'
 
 export function ActiveRun({
+  mid,
+  uid,
   view,
   feedback,
   answer,
@@ -28,6 +33,8 @@ export function ActiveRun({
   onNext,
   onFinish,
 }: {
+  mid: string
+  uid: string
   view: QuizSessionView
   feedback: QuizFeedbackView | null
   answer: string
@@ -44,9 +51,80 @@ export function ActiveRun({
   onFinish: () => void
 }): ReactElement {
   const [appealOpen, setAppealOpen] = useState(false)
+  // The question window: one-off, never stored, and only reachable once the
+  // answer is judged (before that the reference answer is not even here).
+  const [askOpen, setAskOpen] = useState(false)
+  // What the mascot says when clicked too early; a timer clears it so it never
+  // becomes a permanent label.
+  const [nudge, setNudge] = useState<string | null>(null)
+  const nudgeTimer = useRef(0)
+  // The anchor is draggable: a free spot in pixels, or a dock against one edge.
+  const [spot, setSpot] = useState<Spot | null>(null)
+  const [dock, setDock] = useState<DockEdge | null>(null)
+  const [dockY, setDockY] = useState<number | null>(null)
+  // A drag must not also count as a click; the click event arrives right after.
+  const suppressClick = useRef(false)
+  useEffect(() => () => window.clearTimeout(nudgeTimer.current), [])
   useEffect(() => {
     setAppealOpen(false)
+    setAskOpen(false)
+    setNudge(null)
   }, [feedback?.itemId])
+  /** One routine for click and drag: <5px is still a click. */
+  const startMascotDrag = (event: ReactPointerEvent<HTMLButtonElement>): void => {
+    // Measure the anchor, not the sprite: a docked sprite is offset from it.
+    const box = (event.currentTarget.closest('.study-guide') ?? event.currentTarget).getBoundingClientRect()
+    const dx = event.clientX - box.left
+    const dy = event.clientY - box.top
+    const startX = event.clientX
+    const startY = event.clientY
+    let moved = false
+    let last: Spot | null = null
+    const move = (moveEvent: PointerEvent): void => {
+      if (!moved && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 5) return
+      moved = true
+      setNudge(null)
+      const next = clampSpot(moveEvent.clientX - dx, moveEvent.clientY - dy, window.innerWidth, window.innerHeight)
+      last = next
+      setDock(null)
+      setSpot(next)
+    }
+    const stop = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      document.body.style.userSelect = ''
+      if (moved) {
+        suppressClick.current = true
+        window.setTimeout(() => {
+          suppressClick.current = false
+        }, 0)
+      }
+      // Letting go near an edge parks it there, so it stops covering the text.
+      if (last !== null) {
+        const edge = edgeOf(last.x, window.innerWidth)
+        if (edge !== null) {
+          setDock(edge)
+          setDockY(dockTop(last.y, window.innerHeight))
+          setSpot(null)
+        }
+      }
+    }
+    document.body.style.userSelect = 'none'
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+  }
+
+  const onMascotClick = (): void => {
+    if (suppressClick.current) return
+    if (feedback === null) {
+      setNudge(pickNudge(nudge))
+      window.clearTimeout(nudgeTimer.current)
+      nudgeTimer.current = window.setTimeout(() => setNudge(null), 4_200)
+      return
+    }
+    setAskOpen(true)
+  }
+
   const current = view.item
   if (current === undefined) return <div className="study-empty">正在载入题目…</div>
   const session = view.session
@@ -247,6 +325,55 @@ export function ActiveRun({
               }}
             />
           ) : null}
+        </div>
+      )}
+
+      {/*
+        One anchor, two states: the whale in the corner, or the question window
+        it opens. The sprite disappears while the window is up — both sit in the
+        same bottom-right corner.
+      */}
+      {askOpen && feedback !== null ? (
+        <AskPanel
+          key={`${feedback.itemId}:${String(feedback.appeals?.length ?? 0)}`}
+          mid={mid}
+          uid={uid}
+          page={current.page}
+          title="这道题"
+          seed={composeQuizAskSeed(current, feedback, answer)}
+          defaultQuestion="这道题我没看懂：参考答案为什么是这样？请简短回答，先说结论，再讲一两句关键。"
+          context="none"
+          onClose={() => setAskOpen(false)}
+        />
+      ) : (
+        <div
+          className="study-guide"
+          {...(dock === null ? {} : { 'data-dock': dock })}
+          style={
+            dock !== null
+              ? dock === 'right'
+                ? { right: 0, left: 'auto', top: dockY ?? 0, bottom: 'auto' }
+                : { left: 0, right: 'auto', top: dockY ?? 0, bottom: 'auto' }
+              : spot === null
+                ? undefined
+                : { left: spot.x, top: spot.y, right: 'auto', bottom: 'auto' }
+          }
+        >
+          <button
+            type="button"
+            className="study-sprite study-quiz-sprite"
+            onPointerDown={startMascotDrag}
+            onClick={onMascotClick}
+            title={feedback === null ? '判分后才能问（拖到边上可以贴住）' : '问一问（答完即走，不改进度）'}
+            aria-label={feedback === null ? '问一问：判分后才能问' : '问一问'}
+          >
+            <Mascot mood="cute" />
+          </button>
+          {nudge === null ? null : (
+            <p className="study-quiz-nudge" role="status">
+              {nudge}
+            </p>
+          )}
         </div>
       )}
     </div>

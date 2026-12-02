@@ -27,7 +27,9 @@ export async function ask(svc: GenerationService, input: { material: string; uni
   if (action.length > 400) throw new StudyError('invalid', '动作太长，改短一点再试')
   // The selected passage is context, not part of the question. It gets its own
   // bounded block so selecting a long paragraph cannot trip the 400-char cap.
-  const quote = input.quote?.trim().slice(0, 4_000) ?? ''
+  // 10k: a judged question plus its reference answer still fits; past that a
+  // prompt is cheaper to narrow than to send.
+  const quote = input.quote?.trim().slice(0, 10_000) ?? ''
   const settings = await svc.requireSettings()
   const provider = textProviderFrom(settings, svc.deps)
   // The reader picks one of four ranges per button; the budget is a setting.
