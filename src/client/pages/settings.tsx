@@ -7,8 +7,9 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { SettingsView, UsageSummaryView } from '../../core/views.ts'
-import type { QuickAction } from '../../core/types.ts'
-import { MAX_QUICK_ACTIONS, QUICK_LABEL_MAX, QUICK_PROMPT_MAX, usableTextKind } from '../../core/settings.ts'
+import type { QuickAction, SelectionContext } from '../../core/types.ts'
+import { SELECTION_CONTEXTS } from '../../core/types.ts'
+import { CONTEXT_CHARS_MAX, CONTEXT_CHARS_MIN, MAX_QUICK_ACTIONS, QUICK_LABEL_MAX, QUICK_PROMPT_MAX, usableTextKind } from '../../core/settings.ts'
 import { api, errorText, post } from '../api.ts'
 import { ErrorNote, Modal, THEME_STEPS, Toast, themeLabel } from '../components/ui.tsx'
 import { formatCost, formatTokens, UsageHeatmap } from '../components/usage.tsx'
@@ -23,6 +24,14 @@ declare const __STUDY_NO_DSH__: unknown
 const HAS_HOST_MODEL = typeof __STUDY_NO_DSH__ === 'undefined' ? true : __STUDY_NO_DSH__ !== true
 
 type CapabilityKey = 'image' | 'animation' | 'embedding'
+
+/** How each context mode reads in the form and in the action row. */
+const CONTEXT_LABELS: Record<SelectionContext, string> = {
+  section: '附带本节全部（字数上限内）',
+  expand: '前后扩展到字数上限',
+  pages: '前后各 1 页',
+  none: '不附带本节原文',
+}
 
 /** The settings modal. */
 export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }): ReactElement {
@@ -52,6 +61,8 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
   })
   const [animationMode, setAnimationMode] = useState<'svg-html' | 'video'>('svg-html')
   const [quickActions, setQuickActions] = useState<QuickAction[]>([])
+  const [askContext, setAskContext] = useState<SelectionContext>('expand')
+  const [contextChars, setContextChars] = useState('8000')
 
   const [targetRetention, setTargetRetention] = useState('0.9')
   const [maxIntervalDays, setMaxIntervalDays] = useState('365')
@@ -92,6 +103,8 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
         })
         setAnimationMode(value.animation.mode)
         setQuickActions((value.study.quickActions ?? []).map(action => ({ ...action })))
+        setAskContext(value.study.askContext ?? 'expand')
+        setContextChars(String(value.study.contextChars ?? 8000))
         setTargetRetention(String(value.study.targetRetention))
         setMaxIntervalDays(String(value.study.maxIntervalDays))
         setAutoQuiz(value.study.autoQuiz)
@@ -132,6 +145,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
       .map(action => ({
         label: action.label.trim().slice(0, QUICK_LABEL_MAX),
         prompt: action.prompt.trim().slice(0, QUICK_PROMPT_MAX),
+        context: action.context ?? 'expand',
       }))
       .filter(action => action.label.length > 0 && action.prompt.length > 0)
       .slice(0, MAX_QUICK_ACTIONS)
@@ -164,6 +178,8 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
         targetRetention: Number(targetRetention),
         maxIntervalDays: Number(maxIntervalDays),
         autoQuiz,
+        askContext,
+        contextChars: Number(contextChars) || 8000,
         quickActions: actions,
         pricing: {
           currency: priceCurrency,
@@ -343,6 +359,9 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
                   清除已保存的 key
                 </label>
               ) : null}
+              {view.text.apiKeySet && view.keyFile === 'unverified' ? (
+                <p className="study-warn-text">当前系统无法限制设置文件的读取权限，请确保这台电脑只有你一人使用。</p>
+              ) : null}
             </>
           ) : null}
           <div className="study-inline">
@@ -488,8 +507,38 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
           <h3>划词动作</h3>
           <p className="study-muted">
             选中文字后，这些按钮按下面的顺序排在「问一问」前面，点一下就会带着选中的原文直接执行。最多 {MAX_QUICK_ACTIONS}
-            个；「问一问」固定排在最后。
+            个；「问一问」固定排在最后。选中的原文每次都会带上，下面的设置只管额外带多少本节内容。
           </p>
+          <div className="study-row">
+            <div className="study-field">
+              <label className="study-field-label">带多少原文（字）</label>
+              <input
+                className="study-input"
+                type="number"
+                min={CONTEXT_CHARS_MIN}
+                max={CONTEXT_CHARS_MAX}
+                step={500}
+                value={contextChars}
+                disabled={busy}
+                onChange={event => setContextChars(event.target.value)}
+              />
+            </div>
+            <div className="study-field">
+              <label className="study-field-label">问一问带</label>
+              <select
+                className="study-input"
+                value={askContext}
+                disabled={busy}
+                onChange={event => setAskContext(event.target.value as SelectionContext)}
+              >
+                {SELECTION_CONTEXTS.map(mode => (
+                  <option key={mode} value={mode}>
+                    {CONTEXT_LABELS[mode]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
           {quickActions.map((action, index) => (
             <div className="study-quick-action" key={index}>
               <div className="study-row">
@@ -522,6 +571,27 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
                       )
                     }
                   />
+                </div>
+                <div className="study-field">
+                  <label className="study-field-label">带多少原文</label>
+                  <select
+                    className="study-input"
+                    value={action.context ?? 'expand'}
+                    disabled={busy}
+                    onChange={event =>
+                      setQuickActions(previous =>
+                        previous.map((item, at) =>
+                          at === index ? { ...item, context: event.target.value as SelectionContext } : item,
+                        ),
+                      )
+                    }
+                  >
+                    {SELECTION_CONTEXTS.map(mode => (
+                      <option key={mode} value={mode}>
+                        {CONTEXT_LABELS[mode]}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="study-quick-action-tools">
                   <button
@@ -561,7 +631,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
               type="button"
               className="study-ghost"
               disabled={busy || quickActions.length >= MAX_QUICK_ACTIONS}
-              onClick={() => setQuickActions(previous => [...previous, { label: '', prompt: '' }])}
+              onClick={() => setQuickActions(previous => [...previous, { label: '', prompt: '', context: askContext }])}
             >
               加一个
             </button>

@@ -75,6 +75,45 @@ export function isLoopback(address: string | undefined): boolean {
   return value === '::1' || value === '127.0.0.1' || value.startsWith('127.')
 }
 
+/**
+ * Accept only a loopback authority in the Host header.
+ *
+ * `isLoopback` looks at the socket, which a rebound DNS name also satisfies;
+ * the panel is reached as `127.0.0.1`/`localhost`, so anything else is a
+ * request aimed at another name and is refused.
+ */
+export function isLoopbackHost(host: string | undefined): boolean {
+  if (host === undefined || host.length === 0) return false
+  let hostname: string
+  try {
+    hostname = new URL(`http://${host}`).hostname
+  } catch {
+    return false
+  }
+  const value = hostname.replace(/^\[|\]$/g, '').replace(/^::ffff:/, '')
+  return value === 'localhost' || isLoopback(value)
+}
+
+/**
+ * Whether the browser itself vouches for a same-origin action.
+ *
+ * Clients released before the `x-study-request` marker cannot send it, so a
+ * POST is also accepted when the browser states the request is same-origin:
+ * either `Sec-Fetch-Site` says so, or the `Origin` it sends equals the allowed
+ * host. A cross-site page can produce neither.
+ */
+export function sameOriginBrowser(req: IncomingMessage): boolean {
+  const site = req.headers['sec-fetch-site']
+  if (site === 'same-origin' || site === 'none') return true
+  const origin = req.headers.origin
+  if (origin === undefined) return false
+  try {
+    return new URL(origin).host === req.headers.host
+  } catch {
+    return false
+  }
+}
+
 /** Reject a cross-origin browser request. */
 export function sameOrigin(req: IncomingMessage): boolean {
   const origin = req.headers.origin

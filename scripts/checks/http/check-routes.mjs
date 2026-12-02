@@ -23,9 +23,9 @@ try {
   const unit = await call(`/unit?mid=attention&uid=${uid}`)
   console.log('unit:', unit.status, unit.body.ok, 'pages', unit.body.value?.original?.length, 'notes', unit.body.value?.notes)
   const revision = state.body.value.material.learnedUnits === 0 ? 0 : undefined
-  const badConflict = await call('/unit/complete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mid: 'attention', uid, revision: 9999 }) })
+  const badConflict = await call('/unit/complete', { method: 'POST', headers: { 'content-type': 'application/json', 'x-study-request': '1' }, body: JSON.stringify({ mid: 'attention', uid, revision: 9999 }) })
   console.log('conflict guard:', badConflict.status, badConflict.body.error?.code)
-  const ok = await call('/unit/complete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mid: 'attention', uid, revision: revision }) })
+  const ok = await call('/unit/complete', { method: 'POST', headers: { 'content-type': 'application/json', 'x-study-request': '1' }, body: JSON.stringify({ mid: 'attention', uid, revision: revision }) })
   console.log('complete:', ok.status, ok.body.value?.note)
   const cross = await fetch(base + '/library', { headers: { origin: 'http://evil.example' } })
   console.log('cross-origin:', cross.status)

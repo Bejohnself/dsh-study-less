@@ -25,7 +25,7 @@ export async function getAdmin(ctx: RouteContext): Promise<void> {
   }
   if (path === '/settings') {
     const serviceSettings = requireService(settings, '设置')
-    const view = settingsView(await serviceSettings.current())
+    const view = settingsView(await serviceSettings.current(), await serviceSettings.keyFileMode())
     send(res, 200, {
       ok: true,
       value: { ...view, textReady: generation === undefined ? view.textReady : await generation.textReady() },
@@ -72,7 +72,7 @@ export async function postAdmin(ctx: RouteContext, body: Record<string, unknown>
   if (path === '/settings') {
     const serviceSettings = requireService(settings, '设置')
     const next = await serviceSettings.patch(body as SettingsUpdate)
-    const view = settingsView(next)
+    const view = settingsView(next, await serviceSettings.keyFileMode())
     send(res, 200, {
       ok: true,
       value: { ...view, textReady: generation === undefined ? view.textReady : await generation.textReady() },

@@ -141,7 +141,7 @@ const call = async (path, init) => {
   return { status: response.status, body }
 }
 const postJson = (path, body) =>
-  call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  call(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-study-request': '1' }, body: JSON.stringify(body) })
 const wait = async jobId => {
   for (let index = 0; index < 200; index += 1) {
     const result = await call(`/jobs/${jobId}`)

@@ -38,6 +38,8 @@ export function QuizRunner({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [waited, setWaited] = useState(0)
+  // Which call the wait belongs to: a review is not the question being written.
+  const [pendingAppeal, setPendingAppeal] = useState(false)
 
   const scopeKey = `u:${scope.mid}:${scope.uid}:${scope.concept ?? ''}`
   const query = `mid=${encodeURIComponent(scope.mid)}&uid=${encodeURIComponent(scope.uid)}${
@@ -256,6 +258,7 @@ export function QuizRunner({
     reason: string,
   ): Promise<boolean> => {
     setBusy(true)
+    setPendingAppeal(true)
     setError(null)
     try {
       const value = await post<QuizSessionView>('/quiz/session/appeal', { sid, itemId, reason, claim })
@@ -278,6 +281,7 @@ export function QuizRunner({
       throw reasonValue
     } finally {
       setBusy(false)
+      setPendingAppeal(false)
     }
   }
 
@@ -326,6 +330,7 @@ export function QuizRunner({
           answer={answer}
           busy={busy}
           waited={waited}
+          appealPending={pendingAppeal}
           onAnswer={setAnswer}
           onSubmit={() => void submit()}
           onFill={want => void fillAndSubmit(want)}

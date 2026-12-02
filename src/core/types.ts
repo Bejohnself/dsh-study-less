@@ -253,12 +253,20 @@ export interface UsagePriceSettings {
   outputPerMillion: number
 }
 
+/** How much of the section travels with a selected passage. */
+export type SelectionContext = 'section' | 'expand' | 'pages' | 'none'
+
+/** The four choices, in the order the settings sheet lists them. */
+export const SELECTION_CONTEXTS: readonly SelectionContext[] = ['section', 'expand', 'pages', 'none']
+
 /** One user-defined action shown above a text selection. */
 export interface QuickAction {
   /** Button text; short enough to fit next to the others. */
   label: string
   /** One-shot instruction sent with the selected passage. */
   prompt: string
+  /** What rides along with the passage; older documents default to 'expand'. */
+  context?: SelectionContext
 }
 
 export interface StudyPreferences {
@@ -273,6 +281,10 @@ export interface StudyPreferences {
   showInsights: boolean
   concurrency: number
   requestTimeoutMs: number
+  /** Character cap for the section text sent with a question. */
+  contextChars: number
+  /** What 「问一问」 sends along; each quick action carries its own. */
+  askContext: SelectionContext
   /** Optional estimate prices; empty prices mean token-only display. */
   pricing: UsagePriceSettings
   /** Up to three actions in the selection bar; [] means no custom buttons. */

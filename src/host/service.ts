@@ -10,7 +10,7 @@ import { readProgress } from '../core/progress.ts'
 import { normalizeSettings } from '../core/settings.ts'
 import { readJson } from '../core/store.ts'
 import { addDays, localDate } from '../core/time.ts'
-import type { AttemptMove, BlockFile, BlockInput, ParagraphRecord, Coverage, MaterialManifest, PlanGeneration, PlanStepKind, Provenance, QuizBank, QuizItem, Rating, StructureNode, UnitMetaFile } from '../core/types.ts'
+import type { AttemptMove, BlockFile, BlockInput, ParagraphRecord, Coverage, MaterialManifest, PlanGeneration, PlanStepKind, Provenance, QuizBank, QuizItem, Rating, SelectionContext, StructureNode, UnitMetaFile } from '../core/types.ts'
 import type { ConceptCard, ConceptDetailView, PlanDetailView, PlanSummary, QuizSubmitView, TodayView } from '../core/views.ts'
 import { ORIGINAL_PAGE_CAP, type CompleteOptions, type CompleteResult, type DueItem, type MaterialCard, type MaterialStateView, type PageSlice, type UnitView } from '../core/views.ts'
 import { type ImportRequest, type ImportResult } from './import.ts'
@@ -149,8 +149,8 @@ export class StudyService {
     return unit(this, materialId, unitId)
   }
 
-  async unitMaterial(materialId: string, unitId: string, maxChars = 12_000): Promise<UnitMaterial> {
-    return unitMaterial(this, materialId, unitId, maxChars)
+  async unitMaterial(materialId: string, unitId: string, maxChars = 12_000, context?: { mode: SelectionContext; page?: number }): Promise<UnitMaterial> {
+    return unitMaterial(this, materialId, unitId, maxChars, context)
   }
 
   async complete(materialId: string, unitId: string, options: CompleteOptions = {}): Promise<CompleteResult> {

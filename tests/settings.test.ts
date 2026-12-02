@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { defaultSettings, normalizeSettings, patchSettings, settingsView, usableTextKind } from '../src/core/settings.ts'
+import { LibraryPaths } from '../src/core/paths.ts'
+import { SettingsService } from '../src/host/settings.ts'
 
 test('settings mask secrets', () => {
   const settings = normalizeSettings({
@@ -68,9 +73,9 @@ test('quick actions are trimmed, capped at three and keep their order', () => {
     },
   })
   assert.deepEqual(settings.study.quickActions, [
-    { label: '翻译', prompt: '翻成中文' },
-    { label: '解释', prompt: '用一句普通话解释' },
-    { label: '找假设', prompt: '找出隐含假设' },
+    { label: '翻译', prompt: '翻成中文', context: 'expand' },
+    { label: '解释', prompt: '用一句普通话解释', context: 'expand' },
+    { label: '找假设', prompt: '找出隐含假设', context: 'expand' },
   ])
 })
 
@@ -92,7 +97,53 @@ test('quick actions drop empty slots and clamp lengths', () => {
 test('a later study patch replaces the action list', () => {
   const base = defaultSettings()
   const patched = patchSettings(base, { study: { quickActions: [{ label: '翻译', prompt: '译成中文' }] } })
-  assert.deepEqual(patched.study.quickActions, [{ label: '翻译', prompt: '译成中文' }])
+  assert.deepEqual(patched.study.quickActions, [{ label: '翻译', prompt: '译成中文', context: 'expand' }])
   const cleared = patchSettings(patched, { study: { quickActions: [] } })
   assert.deepEqual(cleared.study.quickActions, [])
+})
+
+test('the passage budget is clamped and defaults to 8000 characters', () => {
+  assert.equal(normalizeSettings({}).study.contextChars, 8_000)
+  assert.equal(normalizeSettings({ study: { contextChars: 10 } }).study.contextChars, 500)
+  assert.equal(normalizeSettings({ study: { contextChars: 999_999 } }).study.contextChars, 32_000)
+  assert.equal(normalizeSettings({ study: { contextChars: 3_000 } }).study.contextChars, 3_000)
+})
+
+test('each button keeps its own context mode, and junk falls back to expand', () => {
+  const settings = normalizeSettings({
+    study: {
+      askContext: 'pages',
+      quickActions: [{ label: '翻译', prompt: '翻成中文', context: 'none' }],
+    },
+  })
+  assert.equal(settings.study.askContext, 'pages')
+  assert.equal(settings.study.quickActions[0]?.context, 'none')
+
+  const junk = normalizeSettings({
+    study: {
+      askContext: '随便',
+      quickActions: [{ label: '翻译', prompt: '翻成中文', context: 'everything' }],
+    },
+  })
+  assert.equal(junk.study.askContext, 'expand')
+  assert.equal(junk.study.quickActions[0]?.context, 'expand')
+})
+
+test('the view carries the settings-file permission state', () => {
+  const settings = normalizeSettings({ text: { kind: 'openai-compatible', baseURL: 'https://example.test/v1', model: 'm', apiKey: 'secret' } })
+  assert.equal(settingsView(settings).keyFile, 'unverified')
+  assert.equal(settingsView(settings, 'owner-only').keyFile, 'owner-only')
+})
+
+test('the settings file reports owner-only once it is written', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'study-settings-'))
+  try {
+    const service = new SettingsService(new LibraryPaths(root))
+    assert.equal(await service.keyFileMode(), 'missing')
+    await service.patch({ text: { kind: 'openai-compatible', baseURL: 'https://example.test/v1', model: 'm', apiKey: 'secret' } })
+    // Windows ignores POSIX modes, so the probe can only report "unverified".
+    assert.equal(await service.keyFileMode(), process.platform === 'win32' ? 'unverified' : 'owner-only')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })

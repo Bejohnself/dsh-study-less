@@ -94,6 +94,7 @@ export function UnitReader(props: UnitReaderProps): ReactElement {
     askAction,
     setAskAction,
     quickActions,
+    askContext,
     setQuickActions,
     selection,
     setSelection,
@@ -439,6 +440,7 @@ export function UnitReader(props: UnitReaderProps): ReactElement {
           page={askPage ?? page}
           {...(askSeed === undefined ? {} : { seed: askSeed })}
           {...(askAction === null ? {} : { action: askAction })}
+          context={askAction?.context ?? askContext}
           onClose={() => {
             setAsk(false)
             setAskSeed(undefined)

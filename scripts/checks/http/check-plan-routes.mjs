@@ -22,7 +22,7 @@ const base = 'http://127.0.0.1:' + String(address.port) + '/study-api'
 const call = async (path, body) => {
   const response = await fetch(base + path, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    headers: body === undefined ? {} : { 'content-type': 'application/json', 'x-study-request': '1' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
   return { status: response.status, body: await response.json().catch(() => null) }

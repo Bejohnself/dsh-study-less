@@ -11,13 +11,13 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { assertSegment, unitKey } from '../../core/ids.ts'
 import { deleteInsight, insightCard, listInsights, readInsight, writeInsight } from '../../core/insights.ts'
-import { isLeafUnit, listManifests, readManifest, structureNodeOf, writeManifest } from '../../core/library.ts'
+import { contextPages, isLeafUnit, listManifests, readManifest, structureNodeOf, writeManifest } from '../../core/library.ts'
 import { writeConcept } from '../../core/concepts.ts'
 import { dueUnits, emptyProgress, markLearned, readProgress, unmarkLearned } from '../../core/progress.ts'
 import { listConcepts } from '../../core/concepts.ts'
 import { ensureDir, readJson, updateJson, writeJsonAtomic } from '../../core/store.ts'
 import { addDays } from '../../core/time.ts'
-import type { BlockFile, BlockInput, BlockRecord, PageLayoutFile, ParagraphRecord, MaterialManifest, ProgressFile, QuizBank, StructureNode, UnitMetaFile } from '../../core/types.ts'
+import type { BlockFile, BlockInput, BlockRecord, PageLayoutFile, ParagraphRecord, MaterialManifest, ProgressFile, QuizBank, SelectionContext, StructureNode, UnitMetaFile } from '../../core/types.ts'
 import { type CompleteOptions, type CompleteResult, type MaterialCard, type MaterialStateView, type TocRow, type UnitView } from '../../core/views.ts'
 import { extractLayouts } from '../pdf.ts'
 import { importMaterial, titleFromName, type ImportRequest, type ImportResult } from '../import.ts'
@@ -105,7 +105,7 @@ export async function unit(svc: StudyService, materialId: string, unitId: string
   }
 }
 
-export async function unitMaterial(svc: StudyService, materialId: string, unitId: string, maxChars = 12_000): Promise<UnitMaterial> {
+export async function unitMaterial(svc: StudyService, materialId: string, unitId: string, maxChars = 12_000, context?: { mode: SelectionContext; page?: number }): Promise<UnitMaterial> {
   const manifest = await svc.manifest(materialId)
   const node = structureNodeOf(manifest, unitId)
   // A parent covers its whole subtree; reading material for a note only makes
@@ -115,13 +115,17 @@ export async function unitMaterial(svc: StudyService, materialId: string, unitId
   }
   const original = await svc.readPages(materialId, node.pageStart, node.pageEnd)
   const meta = await readJson<UnitMetaFile | null>(svc.paths.unitMetaFile(materialId, unitId), null)
-  const joined = original.pages.map(page => `[p${page.page}]\n${page.text}`).join('\n\n')
+  // A question about one page does not need the section's first thirty pages.
+  const window = context === undefined
+    ? { pages: original.pages, cut: false }
+    : contextPages(original.pages, context.mode, context.page, maxChars)
+  const joined = window.pages.map(page => `[p${page.page}]\n${page.text}`).join('\n\n')
   const clipped = joined.length > maxChars ? joined.slice(0, maxChars) : joined
   return {
     material: manifest,
     node,
     text: clipped,
-    truncated: joined.length > clipped.length,
+    truncated: original.truncated || window.cut || joined.length > clipped.length,
     concepts: meta?.concepts ?? [],
     existingNotes: await svc.readNotes(materialId, unitId),
   }

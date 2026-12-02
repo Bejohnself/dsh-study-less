@@ -43,6 +43,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
         headers: {
           'content-type': 'application/pdf',
           'x-study-name': encodeURIComponent(file.name),
+          'x-study-request': '1',
         },
         body: file,
       })

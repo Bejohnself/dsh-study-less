@@ -22,7 +22,7 @@ import { getNotes, postNotes } from './routes/notes.ts'
 import { getPlans, postPlans } from './routes/plans.ts'
 import { getPractice, postPractice } from './routes/practice.ts'
 import { getReading, postReading } from './routes/reading.ts'
-import { isLoopback, readBody, sameOrigin, send, statusOf, type RouteContext, type StudyRoute, type StudyRouteExtras } from './routes/shared.ts'
+import { isLoopback, isLoopbackHost, readBody, sameOrigin, sameOriginBrowser, send, statusOf, type RouteContext, type StudyRoute, type StudyRouteExtras } from './routes/shared.ts'
 
 export type { StudyRoute, StudyRouteExtras } from './routes/shared.ts'
 
@@ -64,12 +64,16 @@ export function makeStudyRoutes(service: StudyService, extras: StudyRouteExtras 
         send(res, 403, { ok: false, error: { code: 'forbidden', message: '仅接受本机回环请求' } })
         return
       }
+      if (!isLoopbackHost(req.headers.host)) {
+        send(res, 403, { ok: false, error: { code: 'forbidden', message: '仅接受回环地址的访问' } })
+        return
+      }
       if (!sameOrigin(req)) {
         send(res, 403, { ok: false, error: { code: 'forbidden', message: '跨源请求被拒绝' } })
         return
       }
       const method = req.method ?? 'GET'
-      const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`)
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1')
       const path = url.pathname.replace(/^\/study-api/, '') || '/'
       const ctx: RouteContext = { service, extras, req, res, path, query: url.searchParams }
 
@@ -90,6 +94,14 @@ export function makeStudyRoutes(service: StudyService, extras: StudyRouteExtras 
       if (method !== 'POST') {
         res.writeHead(405, { allow: 'GET, HEAD, POST' })
         res.end()
+        return
+      }
+      // A custom header cannot be set by a cross-site form or URL; a browser
+      // must preflight it, and this route never answers a preflight. Clients
+      // released before the marker fall back to the browser's own same-origin
+      // statement, so an open panel keeps working across an upgrade.
+      if (req.headers['x-study-request'] !== '1' && !sameOriginBrowser(req)) {
+        send(res, 403, { ok: false, error: { code: 'forbidden', message: '缺少请求标记' } })
         return
       }
       // The upload streams its own body, so it runs before the JSON body is read.

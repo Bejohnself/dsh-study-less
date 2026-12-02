@@ -5,7 +5,7 @@
  */
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import type {ReactElement} from 'react'
-import type {BlockRecord, QuickAction} from '../../../core/types.ts'
+import type {BlockRecord, QuickAction, SelectionContext} from '../../../core/types.ts'
 import type {PlanDetailView} from '../../../core/views.ts'
 
 import {api, errorText, post} from '../../api.ts'
@@ -88,6 +88,7 @@ export function AskPanel({
   page,
   seed,
   action,
+  context,
   onClose,
 }: {
   mid: string
@@ -97,6 +98,8 @@ export function AskPanel({
   seed?: string
   /** A one-shot instruction from the selection bar; runs as soon as it opens. */
   action?: QuickAction
+  /** How much of the section rides along with the passage. */
+  context?: SelectionContext
   onClose: () => void
 }): ReactElement {
   const [question, setQuestion] = useState(action?.prompt ?? '')
@@ -148,6 +151,7 @@ export function AskPanel({
         page,
         ...(mode === 'auto' && action !== undefined ? { action: action.prompt } : { question: text }),
         ...(seed === undefined ? {} : { quote: seed }),
+        ...(context === undefined ? {} : { context }),
       })
       setAnswer(value.answer)
       setTruncated(value.truncated === true)

@@ -7,7 +7,8 @@
 import { judgePrompt, parseJsonObject, questionsPrompt, quizJudgePrompt } from '../generate/prompts.ts'
 import { textProviderFrom } from '../providers/index.ts'
 import { normalizeVerdict } from './normalize.ts'
-import type { QuizItem } from '../../core/types.ts'
+import { ancestorTitles } from '../../core/library.ts'
+import { SELECTION_CONTEXTS, type QuizItem, type SelectionContext } from '../../core/types.ts'
 import type { QuizJudgePromptInput } from '../generate/prompts.ts'
 import { StudyError } from '../service.ts'
 import type { GenerationService, JudgeResult } from '../generation.ts'
@@ -16,7 +17,7 @@ import type { UsageCallView } from '../../core/views.ts'
 import { asRecord } from './normalize.ts'
 import { ACTION_SYSTEM, ASK_SYSTEM, JUDGE_TIMEOUT_MS, QUESTION_TIMEOUT_MS, completeStructured } from './shared.ts'
 
-export async function ask(svc: GenerationService, input: { material: string; unit: string; page?: number; question?: string; quote?: string; action?: string }): Promise<{ answer: string; truncated?: boolean; usage: UsageCallView }> {
+export async function ask(svc: GenerationService, input: { material: string; unit: string; page?: number; question?: string; quote?: string; action?: string; context?: string }): Promise<{ answer: string; truncated?: boolean; usage: UsageCallView }> {
   const question = (input.question ?? '').trim()
   // A quick action is a one-shot instruction, not a question: it gets its own
   // system prompt so "translate this" is not squeezed into a 120-character answer.
@@ -29,20 +30,46 @@ export async function ask(svc: GenerationService, input: { material: string; uni
   const quote = input.quote?.trim().slice(0, 4_000) ?? ''
   const settings = await svc.requireSettings()
   const provider = textProviderFrom(settings, svc.deps)
-  const material = await svc.deps.service.unitMaterial(input.material, input.unit, 8_000)
+  // The reader picks one of four ranges per button; the budget is a setting.
+  const asked = input.context?.trim() ?? ''
+  const mode = asked.length === 0
+    ? settings.study.askContext
+    : (SELECTION_CONTEXTS as readonly string[]).includes(asked)
+      ? (asked as SelectionContext)
+      : null
+  if (mode === null) throw new StudyError('invalid', `未知的上下文范围：${asked}`)
+  // Reading on p27 of a thirty-page section: send the pages around p27, not the
+  // section's head. The whole section used to ride along and get cut at 8k chars,
+  // which silently answered from the wrong end of the section.
+  const material = await svc.deps.service.unitMaterial(
+    input.material,
+    input.unit,
+    settings.study.contextChars,
+    input.page === undefined ? { mode } : { mode, page: input.page },
+  )
   // 400 tokens used to cut ordinary answers off mid-sentence, and a translation
   // needs roughly one token per source character. Scale with the passage, keep a
   // floor so a plain question still has room, and stop at the same ceiling the
   // settings form allows.
   const maxTokens = Math.max(800, Math.min(8_192, 512 + quote.length * 2))
   const at = input.page === undefined ? '' : `（正在读 p${String(input.page)}）`
+  // "第二章 › 2.1 数列的概念" instead of a bare section title: with a page window
+  // the model needs to know where in the book it is looking.
+  const trail = ancestorTitles(material.material, input.unit)
+  const where = trail.length > 0 ? trail.join(' › ') : material.node.title
+  const seen = [...material.text.matchAll(/\[p(\d+)\]/g)].map(match => Number(match[1]))
+  const first = seen[0]
+  const last = seen[seen.length - 1]
+  const span = first === undefined
+    ? ''
+    : `（p${String(first)}–p${String(last)}${material.truncated ? `，本节共 p${String(material.node.pageStart)}–p${String(material.node.pageEnd)}` : ''}）`
   const result = await provider.complete({
     system: action.length > 0 ? ACTION_SYSTEM : ASK_SYSTEM,
     user: [
-      `《${material.material.title}》·「${material.node.title}」${at}`,
+      `《${material.material.title}》·「${where}」${at}`,
       '',
-      '## 这一节的原文',
-      material.text,
+      // 'none' sends the passage alone; an empty heading would only confuse.
+      ...(material.text.length === 0 ? [] : [`## 这一节的原文${span}`, material.text]),
       ...(quote.length === 0 ? [] : ['', '## 读者选中的原文', quote]),
       '',
       action.length > 0 ? '## 读者的要求' : '## 读者的问题',

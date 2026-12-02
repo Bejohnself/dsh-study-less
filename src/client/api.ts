@@ -24,6 +24,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: {
       accept: 'application/json',
+      // The Host requires this on every action; see routes.ts.
+      'x-study-request': '1',
       ...(init?.body === undefined ? {} : { 'content-type': 'application/json' }),
       ...init?.headers,
     },

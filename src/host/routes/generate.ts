@@ -108,6 +108,7 @@ export async function postGenerate(ctx: RouteContext, body: Record<string, unkno
         ...(typeof body.question === 'string' ? { question: body.question } : {}),
         ...(typeof body.action === 'string' ? { action: body.action } : {}),
         ...(typeof body.quote === 'string' && body.quote.trim().length > 0 ? { quote: body.quote.trim() } : {}),
+        ...(typeof body.context === 'string' ? { context: body.context } : {}),
       }),
     })
     return

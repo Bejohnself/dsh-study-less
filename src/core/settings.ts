@@ -5,16 +5,18 @@
  * user can change engines from the panel without editing YAML. Secrets are kept
  * on the Host: `settingsView` never returns an API key, only whether one is set.
  */
-import type {
-  AnimationSettings,
-  CapabilitySettings,
-  EngineKind,
-  QuickAction,
-  StudyPreferences,
-  StudySettings,
-  TextEngineSettings,
+import {
+  SELECTION_CONTEXTS,
+  type AnimationSettings,
+  type CapabilitySettings,
+  type EngineKind,
+  type QuickAction,
+  type SelectionContext,
+  type StudyPreferences,
+  type StudySettings,
+  type TextEngineSettings,
 } from './types.ts'
-import type { SettingsUpdate, SettingsView } from './views.ts'
+import type { KeyFileMode, SettingsUpdate, SettingsView } from './views.ts'
 
 /** How many custom actions the selection bar may hold. */
 export const MAX_QUICK_ACTIONS = 3
@@ -22,10 +24,13 @@ export const MAX_QUICK_ACTIONS = 3
 export const QUICK_LABEL_MAX = 6
 /** Instruction limit, same as the question cap on /ask. */
 export const QUICK_PROMPT_MAX = 400
+/** Bounds for the section text sent with a question. */
+export const CONTEXT_CHARS_MIN = 500
+export const CONTEXT_CHARS_MAX = 32_000
 
 /** Ship one example so the feature is visible, editable and easy to copy. */
 export const DEFAULT_QUICK_ACTIONS: QuickAction[] = [
-  { label: '翻译', prompt: '把这段翻成中文，保留术语和公式，不要总结。' },
+  { label: '翻译', prompt: '把这段翻成中文，保留术语和公式，不要总结。', context: 'expand' },
 ]
 
 /** Default study preferences. */
@@ -39,6 +44,8 @@ export const DEFAULT_STUDY: StudyPreferences = {
   showInsights: true,
   concurrency: 1,
   requestTimeoutMs: 120_000,
+  contextChars: 8_000,
+  askContext: 'expand',
   pricing: { currency: 'USD', inputPerMillion: 0, cacheInputPerMillion: 0, outputPerMillion: 0 },
   quickActions: DEFAULT_QUICK_ACTIONS.map(action => ({ ...action })),
 }
@@ -94,6 +101,13 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
 
+/** One of the four context modes; anything else falls back, never throws. */
+export function contextOf(value: unknown, fallback: SelectionContext): SelectionContext {
+  return typeof value === 'string' && (SELECTION_CONTEXTS as readonly string[]).includes(value)
+    ? (value as SelectionContext)
+    : fallback
+}
+
 function normalizeCapability(value: unknown, fallback: CapabilitySettings): CapabilitySettings {
   const input = record(value)
   const baseURL = str(input.baseURL)
@@ -147,6 +161,7 @@ function normalizeQuickActions(value: unknown): QuickAction[] {
     actions.push({
       label: label.slice(0, QUICK_LABEL_MAX),
       prompt: prompt.slice(0, QUICK_PROMPT_MAX),
+      context: contextOf(row.context, DEFAULT_STUDY.askContext),
     })
     if (actions.length >= MAX_QUICK_ACTIONS) break
   }
@@ -175,6 +190,8 @@ function normalizeStudy(value: unknown): StudyPreferences {
     showInsights: bool(input.showInsights, DEFAULT_STUDY.showInsights),
     concurrency: clamp(Math.round(concurrency ?? DEFAULT_STUDY.concurrency), 1, 4),
     requestTimeoutMs: clamp(Math.round(timeout ?? DEFAULT_STUDY.requestTimeoutMs), 5_000, 600_000),
+    contextChars: clamp(Math.round(num(input.contextChars) ?? DEFAULT_STUDY.contextChars), CONTEXT_CHARS_MIN, CONTEXT_CHARS_MAX),
+    askContext: contextOf(input.askContext, DEFAULT_STUDY.askContext),
     pricing: {
       currency,
       inputPerMillion: inputPrice,
@@ -210,8 +227,9 @@ function keySet(value: unknown): boolean {
 }
 
 /** The masked settings payload the browser receives. */
-export function settingsView(settings: StudySettings): SettingsView {
+export function settingsView(settings: StudySettings, keyFile: KeyFileMode = 'unverified'): SettingsView {
   return {
+    keyFile,
     text: {
       kind: settings.text.kind,
       ...(settings.text.baseURL === undefined ? {} : { baseURL: settings.text.baseURL }),

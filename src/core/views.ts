@@ -499,7 +499,12 @@ export interface UsageSummaryView {
   days: Array<UsageTotalsView & { date: string }>
 }
 
+/** Whether the settings file is provably readable only by its owner. */
+export type KeyFileMode = 'owner-only' | 'unverified' | 'missing'
+
 export interface SettingsView {
+  /** Permission state of the file a hand-entered key would live in. */
+  keyFile: KeyFileMode
   text: TextEngineView
   image: CapabilityView
   animation: CapabilityView & { mode: AnimationSettings['mode'] }

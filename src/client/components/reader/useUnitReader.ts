@@ -8,7 +8,7 @@
 import type {MascotMood} from '../../mascot.ts'
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import type {PointerEvent as ReactPointerEvent} from 'react'
-import type {ParagraphRecord, QuickAction} from '../../../core/types.ts'
+import type {ParagraphRecord, QuickAction, SelectionContext} from '../../../core/types.ts'
 import type {JobView, SettingsView, TocRow, UnitView} from '../../../core/views.ts'
 import {blockAtPage, blockForParagraph} from '../../../core/blocks.ts'
 import {paragraphAt} from '../../../core/layout.ts'
@@ -56,6 +56,8 @@ export function useUnitReader(props: UnitReaderProps) {
   const [askAction, setAskAction] = useState<QuickAction | null>(null)
   // Buttons the reader configured in settings.
   const [quickActions, setQuickActions] = useState<QuickAction[]>([])
+  // What 「问一问」 brings along; each quick action carries its own mode.
+  const [askContext, setAskContext] = useState<SelectionContext>('expand')
   // The passage the reader dragged over, and where to put the "ask" button.
   const [selection, setSelection] = useState<{ text: string; x: number; y: number; below: boolean; page: number | null } | null>(null)
   const [activePage, setActivePage] = useState<number | null>(null)
@@ -569,7 +571,10 @@ export function useUnitReader(props: UnitReaderProps) {
     let alive = true
     api<SettingsView>('/settings')
       .then(value => {
-        if (alive) setQuickActions(value.study.quickActions ?? [])
+        if (alive) {
+          setQuickActions(value.study.quickActions ?? [])
+          setAskContext(value.study.askContext ?? 'expand')
+        }
       })
       .catch(() => undefined)
     return () => {
@@ -748,6 +753,7 @@ export function useUnitReader(props: UnitReaderProps) {
     askAction,
     setAskAction,
     quickActions,
+    askContext,
     setQuickActions,
     selection,
     setSelection,

@@ -20,6 +20,7 @@ export function ActiveRun({
   answer,
   busy,
   waited,
+  appealPending,
   onAnswer,
   onSubmit,
   onFill,
@@ -33,6 +34,8 @@ export function ActiveRun({
   busy: boolean
   /** Seconds spent waiting on the current submit. */
   waited: number
+  /** The wait is a review of the last answer, not the next question. */
+  appealPending: boolean
   onAnswer: (value: string) => void
   onSubmit: () => void
   onFill: (want: 'pass' | 'fail') => void
@@ -221,7 +224,7 @@ export function ActiveRun({
 
           <div className="study-quiz-actions">
             <button type="button" className="study-primary study-primary-tight" disabled={busy} onClick={onNext}>
-              {busy ? (waited >= 1 ? `出题中…已 ${waited} 秒` : '出题中…') : '出下一题'}
+              {busy ? (waited >= 1 ? `${appealPending ? '复核中' : '出题中'}…已 ${waited} 秒` : appealPending ? '复核中…' : '出题中…') : '出下一题'}
             </button>
             <span className="study-muted">判分和出题分开：这一下只在等模型写题。</span>
           </div>
