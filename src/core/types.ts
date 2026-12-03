@@ -280,7 +280,6 @@ export interface StudyPreferences {
   /** Whether the desk shell shows the 笔记（实验）top-level entry. */
   showInsights: boolean
   concurrency: number
-  requestTimeoutMs: number
   /** Character cap for the section text sent with a question. */
   contextChars: number
   /** What 「问一问」 sends along; each quick action carries its own. */

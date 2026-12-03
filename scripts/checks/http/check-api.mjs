@@ -85,6 +85,10 @@ const fake = {
         }),
       }
     }
+    // A caller that reads deltas gets them; the JSON callers do not.
+    if (typeof request.onText === 'function') {
+      for (const piece of 'OK') request.onText(piece)
+    }
     return { text: 'OK' }
   },
 }
@@ -128,7 +132,20 @@ const book = await books.create({
   updatedAt: new Date().toISOString(),
 })
 
-const routes = makeStudyRoutes(service, { settings, insights, generation, jobs, quizSessions, books, usage })
+// No network in a check: the version lookup is injected, like the text engine.
+const routes = makeStudyRoutes(service, {
+  settings,
+  insights,
+  generation,
+  jobs,
+  quizSessions,
+  books,
+  usage,
+  updateCheck: async options => ({
+    latest: options?.force === true ? '9.9.10' : '9.9.9',
+    checkedAt: '2026-01-01T00:00:00.000Z',
+  }),
+})
 const server = createServer((req, res) => {
   void routes[0].handler(req, res)
 })
@@ -155,6 +172,12 @@ const wait = async jobId => {
 try {
   const health = await call('/health')
   console.log('health:', health.status, health.body.version)
+  const update = await call('/update')
+  if (update.status !== 200 || update.body.value?.latest !== '9.9.9') throw new Error('update route mismatch')
+  console.log('update:', update.status, update.body.value.latest)
+  const forced = await call('/update?force=1')
+  if (forced.body.value?.latest !== '9.9.10') throw new Error('force did not reach the checker')
+  console.log('update force:', forced.body.value.latest)
   const view = await call('/settings')
   console.log('settings:', view.status, view.body.value.text.kind, 'keySet', view.body.value.text.apiKeySet)
   const saved = await postJson('/settings', { study: { autoQuiz: false } })
@@ -293,6 +316,27 @@ try {
     await postJson('/quiz/session/finish', { sid: again.body.value.session.id })
     console.log('quiz session restart after finish:', again.body.value.session.id !== sid2)
   }
+  // 划词答疑 streams: deltas arrive as frames while the answer is written, and
+  // a done frame closes it. A JSON body here would mean the stream path regressed.
+  const streamed = await fetch(`${base}/ask`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-study-request': '1' },
+    body: JSON.stringify({ mid, uid, question: '这里为什么这样？', stream: true }),
+  })
+  if (streamed.status !== 200) throw new Error(`ask stream status ${streamed.status}`)
+  if (!String(streamed.headers.get('content-type')).startsWith('text/event-stream')) {
+    throw new Error('ask stream is not an event stream')
+  }
+  let raw = ''
+  for await (const chunk of streamed.body) raw += Buffer.from(chunk).toString('utf8')
+  const frames = [...raw.matchAll(/^event: (.+)$/gm)].map(match => match[1])
+  if (!frames.includes('delta')) throw new Error('ask stream sent no delta frame')
+  if (frames[frames.length - 1] !== 'done') throw new Error(`ask stream did not close with done: ${frames.join(',')}`)
+  const payloads = [...raw.matchAll(/^data: (.+)$/gm)].map(match => JSON.parse(match[1]))
+  const streamedText = payloads.filter((_, index) => frames[index] === 'delta').map(piece => piece.text).join('')
+  if (streamedText !== 'OK') throw new Error(`ask stream text mismatch: ${streamedText}`)
+  console.log('ask stream frames:', frames.join(','))
+
   const archived = await postJson('/material/archive', { mid, archived: true })
   console.log('archive:', archived.status, archived.body.value.archived)
   const shelf = await call('/library')

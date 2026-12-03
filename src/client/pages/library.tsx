@@ -196,6 +196,7 @@ export function LibraryPage({
 export function MaterialPage({
   mid,
   initialUid,
+  initialPage,
   planId,
   onBack,
   onOpenQuiz,
@@ -204,6 +205,8 @@ export function MaterialPage({
 }: {
   mid: string
   initialUid?: string
+  /** A page to open on, e.g. the one a practice question names. */
+  initialPage?: number
   planId?: string
   onBack: () => void
   /** Leave the reader for the unit's practice page. */
@@ -255,6 +258,7 @@ export function MaterialPage({
       <UnitReader
         mid={mid}
         uid={current}
+        {...(initialPage === undefined ? {} : { initialPage })}
         toc={state.toc}
         onSelectUnit={setCurrent}
         {...(planId === undefined ? {} : { planId })}

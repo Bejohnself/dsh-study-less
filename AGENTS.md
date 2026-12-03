@@ -9,9 +9,12 @@ DSH Web GUI 的知止插件：把目标翻译成「读哪些节、每个知识�
 |---|---|
 | `src/core/` | 领域规则与文件仓库：掌握度、FSRS、计划门、结构切分（只依赖 node 内置） |
 | `src/host/` | 服务外壳与编排：`service/` `routes/` `tools/` `generation/` `providers/` |
+| `src/host/update.ts` | 版本检查：读 npm 公开版本号，24h 缓存，失败静默（唯一的自发出站请求） |
 | `src/client/` | React 面板，只读 `/study-api`，从不直接写文件 |
 | `src/client/masterySky.ts` | 知识点星图布局：螺旋单臂、相邻节共用一颗星、略读标记与缩放变换（纯函数，可单测） |
 | `src/client/components/reader/usePaging.ts` | 阅读面翻节：上一节/下一节、←/→ 快捷键与左右箭头的定位 |
+| `src/client/components/reader/usePageJump.ts` | 从练习的页码跳回原文：只落一次，之后以读者的滚动位置为准 |
+| `src/client/components/reader/pageJump.ts` | 落页判据：列宽量出来之前不跳、只跳一次（纯函数，可单测） |
 | `src/client/guideAnchor.ts` | 角落浮标几何：拖拽越界裁剪、贴边阈值与贴边后的纵向位置（纯函数，可单测） |
 | `scripts/` | 构建与检查：`build.mjs` 与 `checks/{service,http,ui,adhoc}/` |
 | `tests/` | node:test 纯逻辑单测 |

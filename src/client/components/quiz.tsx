@@ -25,9 +25,12 @@ export function QuizRunner({
   scope,
   onChanged,
   onExit,
+  onOpenPage,
 }: {
   scope: QuizRunnerScope
   onChanged?: () => void
+  /** Open the source page a question points at. */
+  onOpenPage?: (page: number) => void
   /** Where "回到首页" leads; absent hides that button. */
   onExit?: () => void
 }): ReactElement {
@@ -339,6 +342,7 @@ export function QuizRunner({
           onAppeal={(itemId, claim, reason) => appeal(view.session.id, itemId, claim, reason)}
           onNext={() => void nextQuestion()}
           onFinish={() => void finishRun()}
+          {...(onOpenPage === undefined ? {} : { onOpenPage })}
         />
       ) : null}
     </div>

@@ -32,6 +32,7 @@ export function ActiveRun({
   onAppeal,
   onNext,
   onFinish,
+  onOpenPage,
 }: {
   mid: string
   uid: string
@@ -49,6 +50,8 @@ export function ActiveRun({
   onAppeal: (itemId: string, claim: QuizSelfGrade, reason: string) => Promise<boolean>
   onNext: () => void
   onFinish: () => void
+  /** Jump to the page the question came from; absent leaves a plain label. */
+  onOpenPage?: (page: number) => void
 }): ReactElement {
   const [appealOpen, setAppealOpen] = useState(false)
   // The question window: one-off, never stored, and only reachable once the
@@ -161,7 +164,18 @@ export function ActiveRun({
         <div className="study-quiz-head">
           <span className="study-quiz-index">{number}</span>
           <span className="study-quiz-type">{current.type}</span>
-          {current.page === undefined ? null : <span className="study-muted">p{current.page}</span>}
+          {current.page === undefined ? null : onOpenPage === undefined ? (
+            <span className="study-muted">p{current.page}</span>
+          ) : (
+            <button
+              type="button"
+              className="study-quiz-page"
+              title="跳到原文这一页"
+              onClick={() => onOpenPage(current.page as number)}
+            >
+              p{current.page}
+            </button>
+          )}
           {current.difficulty === undefined ? null : <span className="study-muted">难度 {current.difficulty}</span>}
           {feedback === null ? <UsageNote usage={view.usage} prefix="出题" /> : null}
         </div>

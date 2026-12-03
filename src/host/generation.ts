@@ -141,8 +141,11 @@ export class GenerationService {
     return generateUnit(this, input)
   }
 
-  async ask(input: { material: string; unit: string; page?: number; question?: string; quote?: string; action?: string; context?: string }): Promise<{ answer: string; truncated?: boolean; usage: UsageCallView }> {
-    return ask(this, input)
+  async ask(
+    input: { material: string; unit: string; page?: number; question?: string; quote?: string; action?: string; context?: string },
+    options: { signal?: AbortSignal; onText?: (delta: string) => void } = {},
+  ): Promise<{ answer: string; truncated?: boolean; usage: UsageCallView }> {
+    return ask(this, input, options)
   }
 
   async generateQuiz(input: GenerateQuizInput): Promise<{ jobId: string }> {

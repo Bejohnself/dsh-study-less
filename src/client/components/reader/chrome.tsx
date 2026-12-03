@@ -8,7 +8,7 @@ import type {ReactElement} from 'react'
 import type {BlockRecord, QuickAction, SelectionContext} from '../../../core/types.ts'
 import type {PlanDetailView} from '../../../core/views.ts'
 
-import {api, errorText, post} from '../../api.ts'
+import {api, errorText, streamPost} from '../../api.ts'
 
 import {MASCOT, type MascotMood} from '../../mascot.ts'
 
@@ -116,6 +116,10 @@ export function AskPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  /** The running stream, so closing the window stops paying for it. */
+  const inflight = useRef<AbortController | null>(null)
+
+  useEffect(() => () => inflight.current?.abort(), [])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -147,25 +151,47 @@ export function AskPanel({
     setError(null)
     setUsage(null)
     setTruncated(false)
+    // The answer arrives in pieces: show them as they land instead of leaving a
+    // spinner up for the whole wait. Null until the first piece, so the panel
+    // does not show an empty box while the model is still thinking.
+    setAnswer(null)
+    const controller = new AbortController()
+    inflight.current = controller
     try {
-      const value = await post<{
-        answer: string
-        truncated?: boolean
-        usage?: { inputTokens?: number; outputTokens?: number; cost?: number; currency?: string; priceSource?: 'api' | 'user' | 'mixed' | 'none' }
-      }>('/ask', {
-        mid,
-        uid,
-        ...(page === undefined ? {} : { page }),
-        ...(mode === 'auto' && action !== undefined ? { action: action.prompt } : { question: text }),
-        ...(seed === undefined ? {} : { quote: seed }),
-        ...(context === undefined ? {} : { context }),
-      })
-      setAnswer(value.answer)
-      setTruncated(value.truncated === true)
-      setUsage(value.usage ?? null)
+      await streamPost(
+        '/ask',
+        {
+          mid,
+          uid,
+          stream: true,
+          ...(page === undefined ? {} : { page }),
+          ...(mode === 'auto' && action !== undefined ? { action: action.prompt } : { question: text }),
+          ...(seed === undefined ? {} : { quote: seed }),
+          ...(context === undefined ? {} : { context }),
+        },
+        ({ event, data }) => {
+          if (event === 'delta') {
+            const piece = (data as { text?: unknown }).text
+            if (typeof piece === 'string') setAnswer(previous => (previous ?? '') + piece)
+          } else if (event === 'done') {
+            const done = data as {
+              truncated?: boolean
+              usage?: { inputTokens?: number; outputTokens?: number; cost?: number; currency?: string; priceSource?: 'api' | 'user' | 'mixed' | 'none' }
+            }
+            setTruncated(done.truncated === true)
+            setUsage(done.usage ?? null)
+          } else if (event === 'error') {
+            setError(String((data as { message?: unknown }).message ?? '生成失败'))
+          }
+        },
+        controller.signal,
+      )
     } catch (reason) {
+      // Closing the window is not an error worth showing.
+      if (controller.signal.aborted) return
       setError(errorText(reason))
     } finally {
+      inflight.current = null
       setBusy(false)
     }
   }

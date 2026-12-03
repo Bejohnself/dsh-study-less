@@ -6,11 +6,11 @@
  * res.headersSent is true.
  */
 import { StudyError } from '../service.ts'
-import { requireService, requiredString, send } from './shared.ts'
+import { beginStream, requireService, requiredString, send } from './shared.ts'
 import type { RouteContext } from './shared.ts'
 
 export async function postGenerate(ctx: RouteContext, body: Record<string, unknown>): Promise<void> {
-  const { service, res, path } = ctx
+  const { service, req, res, path } = ctx
   const { generation, jobs } = ctx.extras
   if (path === '/generate/plan') {
     const goal = requiredString(body, 'goal')
@@ -99,18 +99,40 @@ export async function postGenerate(ctx: RouteContext, body: Record<string, unkno
   }
   if (path === '/ask') {
     const serviceGeneration = requireService(generation, '生成引擎')
-    send(res, 200, {
-      ok: true,
-      value: await serviceGeneration.ask({
-        material: requiredString(body, 'mid'),
-        unit: requiredString(body, 'uid'),
-        ...(typeof body.page === 'number' ? { page: body.page } : {}),
-        ...(typeof body.question === 'string' ? { question: body.question } : {}),
-        ...(typeof body.action === 'string' ? { action: body.action } : {}),
-        ...(typeof body.quote === 'string' && body.quote.trim().length > 0 ? { quote: body.quote.trim() } : {}),
-        ...(typeof body.context === 'string' ? { context: body.context } : {}),
-      }),
-    })
+    const input = {
+      material: requiredString(body, 'mid'),
+      unit: requiredString(body, 'uid'),
+      ...(typeof body.page === 'number' ? { page: body.page } : {}),
+      ...(typeof body.question === 'string' ? { question: body.question } : {}),
+      ...(typeof body.action === 'string' ? { action: body.action } : {}),
+      ...(typeof body.quote === 'string' && body.quote.trim().length > 0 ? { quote: body.quote.trim() } : {}),
+      ...(typeof body.context === 'string' ? { context: body.context } : {}),
+    }
+    // `stream: true` answers in deltas over one kept-open response. Closing the
+    // window aborts the generation instead of paying for an answer nobody reads.
+    if (body.stream === true) {
+      const controller = new AbortController()
+      const onClose = (): void => controller.abort()
+      req.on('close', onClose)
+      const stream = beginStream(res)
+      try {
+        const value = await serviceGeneration.ask(input, {
+          signal: controller.signal,
+          onText: delta => stream.send('delta', { text: delta }),
+        })
+        stream.send('done', { truncated: value.truncated === true, usage: value.usage })
+      } catch (error) {
+        stream.send('error', {
+          code: error instanceof StudyError ? error.code : 'internal',
+          message: error instanceof Error ? error.message : String(error),
+        })
+      } finally {
+        req.off('close', onClose)
+        stream.end()
+      }
+      return
+    }
+    send(res, 200, { ok: true, value: await serviceGeneration.ask(input) })
     return
   }
   if (path === '/blocks/merge') {

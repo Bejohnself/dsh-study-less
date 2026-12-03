@@ -4,7 +4,7 @@ import { ask } from '../src/host/generation/chat.ts'
 import { ancestorTitles, contextPages, windowPages } from '../src/core/library.ts'
 import type { GenerationService } from '../src/host/generation.ts'
 import type { MaterialManifest, SelectionContext, StudyPreferences, StudySettings } from '../src/core/types.ts'
-import type { TextProvider } from '../src/host/providers/types.ts'
+import { ProviderError, type TextProvider } from '../src/host/providers/types.ts'
 
 /** One unitMaterial call as the fake saw it. */
 interface MaterialCall {
@@ -14,14 +14,17 @@ interface MaterialCall {
 
 function fakeService(
   capture: { system: string; user: string; maxTokens?: number }[],
-  reply: { text: string; truncated?: boolean } = { text: '答案' },
+  reply: { text: string; truncated?: boolean; pieces?: string[] } = { text: '答案' },
   seen: MaterialCall[] = [],
   study: Partial<StudyPreferences> = {},
+  firstError?: ProviderError,
 ): GenerationService {
   const provider: TextProvider = {
     name: 'fake',
     complete: async input => {
       capture.push({ system: input.system ?? '', user: input.user, maxTokens: input.maxTokens })
+      if (firstError !== undefined && capture.length === 1) throw firstError
+      for (const piece of reply.pieces ?? []) input.onText?.(piece)
       return { text: reply.text, usage: {}, ...(reply.truncated === true ? { truncated: true } : {}) }
     },
   }
@@ -72,36 +75,36 @@ test('a judged question plus its answer fits under the 10k quote cap', async () 
   assert.ok(capture[0]!.user.includes(quote), 'a 8k quote reaches the model uncut')
 })
 
-test('the typed question keeps its 400-character cap', async () => {
-  const capture: { system: string; user: string }[] = []
-  await assert.rejects(
-    ask(fakeService(capture), { material: 'm', unit: 'u', question: '问'.repeat(401) }),
-    /问题太长/,
-  )
-  assert.equal(capture.length, 0)
+test('a long typed question is sent instead of refused', async () => {
+  const capture: { system: string; user: string; maxTokens?: number }[] = []
+  const question = '问'.repeat(3_000)
+  await ask(fakeService(capture), { material: 'm', unit: 'u', question })
+  assert.equal(capture.length, 1, 'the question reached the model')
+  assert.ok(capture[0]!.user.endsWith(question), 'it is not cut either')
 })
 
-test('the answer budget grows with the selected passage, so a translation is not cut off', async () => {
+test('no output budget is sent, so the model keeps its own limit', async () => {
   const capture: { system: string; user: string; maxTokens?: number }[] = []
-  await ask(fakeService(capture), {
-    material: 'm',
-    unit: 'u',
-    question: '把这段翻成中文',
-    quote: '选'.repeat(400),
-  })
-  const short = capture[0]!.maxTokens ?? 0
-  assert.ok(short >= 800, `a plain answer should keep some room, got ${short}`)
-
-  capture.length = 0
   await ask(fakeService(capture), {
     material: 'm',
     unit: 'u',
     question: '把这段翻成中文',
     quote: '选'.repeat(1_600),
   })
-  const long = capture[0]!.maxTokens ?? 0
-  assert.ok(long > short, 'a longer passage gets a longer budget')
-  assert.ok(long <= 8_192, 'the budget stays inside the settings ceiling')
+  assert.equal(capture[0]!.maxTokens, undefined, 'a guessed number is what used to starve long answers')
+})
+
+test('an ask that only returned reasoning is retried once', async () => {
+  const capture: { system: string; user: string; maxTokens?: number }[] = []
+  const starved = new ProviderError('max-tokens', '模型把输出预算用在了思考过程上，没有返回正文')
+  const result = await ask(fakeService(capture, { text: '答案' }, [], {}, starved), {
+    material: 'm',
+    unit: 'u',
+    question: '这一行为什么成立？',
+  })
+  assert.equal(result.answer, '答案')
+  assert.equal(capture.length, 2, 'the ask is retried once instead of erroring out')
+  assert.equal(capture[1]!.maxTokens, undefined, 'with no budget of our own there is none to raise')
 })
 
 test('the ask prompt allows a full translation instead of capping every answer at 120 characters', async () => {
@@ -256,4 +259,16 @@ test('the heading trail names the chapter, not just the section', () => {
     ],
   } as unknown as MaterialManifest
   assert.deepEqual(ancestorTitles(manifest, 'c2s2'), ['第二章 数列', '2.2 等差数列'])
+})
+
+test('a streamed ask hands each piece over as it arrives', async () => {
+  const capture: { system: string; user: string; maxTokens?: number }[] = []
+  const pieces: string[] = []
+  const result = await ask(
+    fakeService(capture, { text: '半成品答案', pieces: ['半', '成品', '答案'] }),
+    { material: 'm', unit: 'u', question: '这是什么？' },
+    { onText: delta => pieces.push(delta) },
+  )
+  assert.deepEqual(pieces, ['半', '成品', '答案'])
+  assert.equal(result.answer, '半成品答案')
 })

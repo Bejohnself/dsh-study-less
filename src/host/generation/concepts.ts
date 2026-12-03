@@ -11,7 +11,7 @@ import { StudyError } from '../service.ts'
 import type { JobContext } from '../jobs.ts'
 import type { GenerationService } from '../generation.ts'
 import { normalizeConcepts } from './normalize.ts'
-import { CONCEPT_TIMEOUT_MS, completeStructured } from './shared.ts'
+import { completeStructured } from './shared.ts'
 
 /** One extracted knowledge point. */
 export interface ExtractedConcept {
@@ -44,17 +44,13 @@ export async function extractConcepts(
     source: material.text,
     existing,
   })
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), CONCEPT_TIMEOUT_MS)
-  const onAbort = (): void => controller.abort()
-  context?.signal.addEventListener('abort', onAbort, { once: true })
+  const signal = context?.signal
   try {
     const result = await completeStructured(provider, {
       system: prompt.system,
       user: prompt.user,
       temperature: 0.2,
-      maxTokens: 2_048,
-      signal: controller.signal,
+      ...(signal === undefined ? {} : { signal }),
     })
     context?.addUsage(await svc.deps.usage.record(result.usage))
     return normalizeConcepts(parseJsonObject(result.text), {
@@ -62,11 +58,8 @@ export async function extractConcepts(
       pageEnd: node.pageEnd,
     })
   } catch (error) {
-    if (controller.signal.aborted) throw new StudyError('unsupported', '抽知识点超时：稍后重试')
+    if (signal?.aborted === true) throw new StudyError('unsupported', '抽知识点超时：稍后重试')
     throw error
-  } finally {
-    clearTimeout(timer)
-    context?.signal.removeEventListener('abort', onAbort)
   }
 }
 

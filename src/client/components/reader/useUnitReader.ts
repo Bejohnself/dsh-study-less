@@ -7,6 +7,7 @@
  */
 import type {MascotMood} from '../../mascot.ts'
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
+import {usePageJump} from './usePageJump.ts'
 import type {PointerEvent as ReactPointerEvent} from 'react'
 import type {ParagraphRecord, QuickAction, SelectionContext} from '../../../core/types.ts'
 import type {JobView, SettingsView, TocRow, UnitView} from '../../../core/views.ts'
@@ -25,6 +26,8 @@ export interface UnitReaderProps {
   toc: TocRow[]
   onSelectUnit: (uid: string) => void
   planId?: string
+  /** A page to land on when the reader opens, e.g. from a practice question. */
+  initialPage?: number
   onBack: () => void
   /** Leave the reader for this unit's practice page. */
   onOpenQuiz?: (unit: TocRow) => void
@@ -33,7 +36,7 @@ export interface UnitReaderProps {
 
 /** One record of what the screen is showing and what it can do. */
 export function useUnitReader(props: UnitReaderProps) {
-  const {mid, uid, planId, toc, onSelectUnit, onBack, onOpenQuiz, onChanged} = props
+  const {mid, uid, planId, initialPage, toc, onSelectUnit, onBack, onOpenQuiz, onChanged} = props
   const [unit, setUnit] = useState<UnitView | null>(null)
   const [layout, setLayout] = useState<ParagraphRecord[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -361,6 +364,7 @@ export function useUnitReader(props: UnitReaderProps) {
     else pageElements.current.set(page, element)
   }, [])
 
+
   // Which page — and which paragraph on it — sits at the reading line decides
   // what the rail shows. Only a paragraph change updates state: a per-frame
   // scroll value would re-render every page box on every wheel tick.
@@ -588,6 +592,7 @@ export function useUnitReader(props: UnitReaderProps) {
     for (let page = unit.unit.pageStart; page <= unit.unit.pageEnd; page += 1) list.push(page)
     return list
   }, [unit])
+  usePageJump(initialPage, unit !== null, columnWidth, pages, pageElements)
 
   const page = activePage ?? unit?.unit.pageStart ?? 1
   const blocks = unit?.blocks ?? null

@@ -50,8 +50,8 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
   const [apiKeyEnv, setApiKeyEnv] = useState('')
   const [model, setModel] = useState('')
   const [temperature, setTemperature] = useState('0.3')
-  const [maxTokens, setMaxTokens] = useState('4096')
-  const [timeoutMs, setTimeoutMs] = useState('120000')
+  const [maxTokens, setMaxTokens] = useState('')
+  const [timeoutMs, setTimeoutMs] = useState('300000')
   const [clearKey, setClearKey] = useState(false)
 
   const [caps, setCaps] = useState<Record<CapabilityKey, { enabled: boolean; baseURL: string; model: string; apiKeyEnv: string }>>({
@@ -84,8 +84,8 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
         setApiKeyEnv(value.text.apiKeyEnv ?? '')
         setModel(value.text.model ?? '')
         setTemperature(String(value.text.temperature ?? 0.3))
-        setMaxTokens(String(value.text.maxTokens ?? 4096))
-        setTimeoutMs(String(value.text.timeoutMs ?? 120000))
+        setMaxTokens(value.text.maxTokens === undefined ? '' : String(value.text.maxTokens))
+        setTimeoutMs(String(value.text.timeoutMs ?? 300000))
         setCaps({
           image: { enabled: value.image.enabled, baseURL: value.image.baseURL ?? '', model: value.image.model ?? '', apiKeyEnv: value.image.apiKeyEnv ?? '' },
           animation: {
@@ -156,7 +156,8 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
         model,
         apiKeyEnv,
         temperature: Number(temperature),
-        maxTokens: Number(maxTokens),
+        // 0 clears the field: the engine then uses the model's own output limit.
+        maxTokens: maxTokens.trim().length === 0 ? 0 : Number(maxTokens),
         timeoutMs: Number(timeoutMs),
         ...(apiKey.trim().length > 0 ? { apiKey } : clearKey ? { apiKey: '' } : {}),
       },
@@ -338,20 +339,6 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
                   <label className="study-field-label">或读环境变量</label>
                   <input className="study-input" placeholder="STUDY_LLM_API_KEY" value={apiKeyEnv} disabled={busy} onChange={event => setApiKeyEnv(event.target.value)} />
                 </div>
-                <div className="study-field">
-                  <label className="study-field-label">超时（毫秒）</label>
-                  <input className="study-input" type="number" value={timeoutMs} disabled={busy} onChange={event => setTimeoutMs(event.target.value)} />
-                </div>
-              </div>
-              <div className="study-row">
-                <div className="study-field">
-                  <label className="study-field-label">temperature</label>
-                  <input className="study-input" type="number" step="0.1" value={temperature} disabled={busy} onChange={event => setTemperature(event.target.value)} />
-                </div>
-                <div className="study-field">
-                  <label className="study-field-label">max tokens</label>
-                  <input className="study-input" type="number" value={maxTokens} disabled={busy} onChange={event => setMaxTokens(event.target.value)} />
-                </div>
               </div>
               {view.text.apiKeySet ? (
                 <label className="study-inline-check">
@@ -364,6 +351,23 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
               ) : null}
             </>
           ) : null}
+          <div className="study-row">
+            <div className="study-field">
+              <label className="study-field-label">超时（毫秒）</label>
+              <input className="study-input" type="number" value={timeoutMs} disabled={busy} onChange={event => setTimeoutMs(event.target.value)} />
+            </div>
+            <div className="study-field">
+              <label className="study-field-label">temperature</label>
+              <input className="study-input" type="number" step="0.1" value={temperature} disabled={busy} onChange={event => setTemperature(event.target.value)} />
+            </div>
+            <div className="study-field">
+              <label className="study-field-label">输出预算下限</label>
+              <input className="study-input" type="number" placeholder="留空＝用模型自己的上限" value={maxTokens} disabled={busy} onChange={event => setMaxTokens(event.target.value)} />
+            </div>
+          </div>
+          <p className="study-muted">
+            这三项对两种引擎都生效。输出预算留空就用模型自己的上限（推荐）；填了则当下限——思考与正文共用这份额度，调到比模型默认更低只会让回答更容易被思考吃光。超时只用来兜住真卡死的连接，思考慢不算超时。
+          </p>
           <div className="study-inline">
             <button type="button" className="study-ghost" disabled={busy} onClick={() => void saveAndTest()}>
               保存并测试配置

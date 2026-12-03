@@ -4,7 +4,7 @@
  * Free functions over GenerationService; the class keeps the signatures and forwards
  * here. Bodies are the original methods, with this. turned into svc.
  */
-import { judgePrompt, parseJsonObject, questionsPrompt, quizJudgePrompt } from '../generate/prompts.ts'
+import { parseJsonObject, quizJudgePrompt } from '../generate/prompts.ts'
 import { textProviderFrom } from '../providers/index.ts'
 import { normalizeVerdict } from './normalize.ts'
 import { ancestorTitles } from '../../core/library.ts'
@@ -15,16 +15,18 @@ import type { GenerationService, JudgeResult } from '../generation.ts'
 import type { GeneratedQuestion } from './shared.ts'
 import type { UsageCallView } from '../../core/views.ts'
 import { asRecord } from './normalize.ts'
-import { ACTION_SYSTEM, ASK_SYSTEM, JUDGE_TIMEOUT_MS, QUESTION_TIMEOUT_MS, completeStructured } from './shared.ts'
+import { ACTION_SYSTEM, ASK_SYSTEM, completeStructured } from './shared.ts'
 
-export async function ask(svc: GenerationService, input: { material: string; unit: string; page?: number; question?: string; quote?: string; action?: string; context?: string }): Promise<{ answer: string; truncated?: boolean; usage: UsageCallView }> {
+export async function ask(
+  svc: GenerationService,
+  input: { material: string; unit: string; page?: number; question?: string; quote?: string; action?: string; context?: string },
+  options: { signal?: AbortSignal; onText?: (delta: string) => void } = {},
+): Promise<{ answer: string; truncated?: boolean; usage: UsageCallView }> {
   const question = (input.question ?? '').trim()
   // A quick action is a one-shot instruction, not a question: it gets its own
   // system prompt so "translate this" is not squeezed into a 120-character answer.
   const action = (input.action ?? '').trim()
   if (question.length === 0 && action.length === 0) throw new StudyError('invalid', '问题或动作不能为空')
-  if (question.length > 400) throw new StudyError('invalid', '问题太长，改短一点再问')
-  if (action.length > 400) throw new StudyError('invalid', '动作太长，改短一点再试')
   // The selected passage is context, not part of the question. It gets its own
   // bounded block so selecting a long paragraph cannot trip the 400-char cap.
   // 10k: a judged question plus its reference answer still fits; past that a
@@ -49,11 +51,9 @@ export async function ask(svc: GenerationService, input: { material: string; uni
     settings.study.contextChars,
     input.page === undefined ? { mode } : { mode, page: input.page },
   )
-  // 400 tokens used to cut ordinary answers off mid-sentence, and a translation
-  // needs roughly one token per source character. Scale with the passage, keep a
-  // floor so a plain question still has room, and stop at the same ceiling the
-  // settings form allows.
-  const maxTokens = Math.max(800, Math.min(8_192, 512 + quote.length * 2))
+  // No budget of our own: a long translation and a one-line answer both fit
+  // inside the model's limit, and a guessed number is what used to starve the
+  // answer. The retry in completeStructured still doubles it when a call hits it.
   const at = input.page === undefined ? '' : `（正在读 p${String(input.page)}）`
   // "第二章 › 2.1 数列的概念" instead of a bare section title: with a page window
   // the model needs to know where in the book it is looking.
@@ -65,7 +65,7 @@ export async function ask(svc: GenerationService, input: { material: string; uni
   const span = first === undefined
     ? ''
     : `（p${String(first)}–p${String(last)}${material.truncated ? `，本节共 p${String(material.node.pageStart)}–p${String(material.node.pageEnd)}` : ''}）`
-  const result = await provider.complete({
+  const request = {
     system: action.length > 0 ? ACTION_SYSTEM : ASK_SYSTEM,
     user: [
       `《${material.material.title}》·「${where}」${at}`,
@@ -77,9 +77,15 @@ export async function ask(svc: GenerationService, input: { material: string; uni
       action.length > 0 ? '## 读者的要求' : '## 读者的问题',
       action.length > 0 ? action : question,
     ].join('\n'),
-    maxTokens,
     temperature: 0.3,
-  })
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+    ...(options.onText === undefined ? {} : { onText: options.onText }),
+  }
+  // A retried stream would repeat what the reader has already seen, so a streamed
+  // ask goes straight to the engine; the retry stays for the one-shot calls.
+  const result = options.onText === undefined
+    ? await completeStructured(provider, request)
+    : await provider.complete(request)
   return {
     answer: result.text.trim(),
     ...(result.truncated === true ? { truncated: true } : {}),
@@ -96,21 +102,16 @@ async function runJudge(
   svc: GenerationService,
   prompt: { system: string; user: string },
   signal: AbortSignal | undefined,
-  timeoutMessage: string,
+  abortMessage: string,
 ): Promise<JudgeResult> {
   const settings = await svc.requireSettings()
   const provider = textProviderFrom(settings, svc.deps)
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), JUDGE_TIMEOUT_MS)
-  const onAbort = (): void => controller.abort()
-  signal?.addEventListener('abort', onAbort, { once: true })
   try {
     const result = await completeStructured(provider, {
       system: prompt.system,
       user: prompt.user,
       temperature: 0,
-      maxTokens: 2_048,
-      signal: controller.signal,
+      ...(signal === undefined ? {} : { signal }),
     })
     const usage = await svc.deps.usage.record(result.usage)
     const parsed = asRecord(parseJsonObject(result.text))
@@ -129,11 +130,8 @@ async function runJudge(
       usage,
     }
   } catch (error) {
-    if (controller.signal.aborted) throw new StudyError('unsupported', timeoutMessage)
+    if (signal?.aborted === true) throw new StudyError('unsupported', abortMessage)
     throw error
-  } finally {
-    clearTimeout(timer)
-    signal?.removeEventListener('abort', onAbort)
   }
 }
 

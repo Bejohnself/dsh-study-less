@@ -16,6 +16,7 @@ export function PracticePage({
   concept,
   onBack,
   onExit,
+  onOpenPage,
   onChanged,
 }: {
   mid: string
@@ -26,6 +27,8 @@ export function PracticePage({
   onBack: () => void
   /** The finished run's button: the Today page, where the next step lives. */
   onExit: () => void
+  /** Jump to the original page a question names. */
+  onOpenPage?: (page: number) => void
   onChanged?: () => void
 }): ReactElement {
   return (
@@ -47,6 +50,7 @@ export function PracticePage({
           scope={{ kind: 'unit', mid, uid: unit.uid, ...(concept === undefined ? {} : { concept }) }}
           onChanged={onChanged}
           onExit={onExit}
+          {...(onOpenPage === undefined ? {} : { onOpenPage })}
         />
       </div>
     </div>

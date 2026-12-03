@@ -38,6 +38,11 @@ export function textProviderFrom(settings: StudySettings, deps: EngineDeps): Tex
     return new DshTextProvider({
       llm: deps.llm,
       selection: () => deps.selection?.(),
+      // The engine settings apply to whichever engine runs, so the panel is not
+      // showing a knob the default route ignores.
+      ...(settings.text.maxTokens === undefined ? {} : { maxTokens: settings.text.maxTokens }),
+      ...(settings.text.temperature === undefined ? {} : { temperature: settings.text.temperature }),
+      ...(settings.text.timeoutMs === undefined ? {} : { timeoutMs: settings.text.timeoutMs }),
     })
   }
   const target = requireCustom(settings.text, '文本引擎')

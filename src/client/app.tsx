@@ -19,14 +19,15 @@ import { BookPage } from './pages/book.tsx'
 import { SettingsDialog } from './pages/settings.tsx'
 import { ImportDialog } from './components/import.tsx'
 import { Toast, TopNav, ThemeToggle, type TopTab } from './components/ui.tsx'
+import { UpdateDialog } from './components/update.tsx'
 import { api, errorText, post } from './api.ts'
 import { isDevMode } from './dev.ts'
 import type { PlanSummary, TocRow } from '../core/views.ts'
-import { PLUGIN_VERSION } from '../core/version.ts'
+import { PLUGIN_VERSION, isNewer } from '../core/version.ts'
 
 type View =
   | { kind: 'library' }
-  | { kind: 'material'; mid: string; uid?: string; planId?: string }
+  | { kind: 'material'; mid: string; uid?: string; planId?: string; page?: number }
   | { kind: 'practice'; mid: string; unit: TocRow; planId?: string; concept?: string }
   | { kind: 'learn' }
   | { kind: 'plan'; pid: string }
@@ -52,11 +53,13 @@ async function waitForPlugin(): Promise<boolean> {
 /** The main study desk page. */
 export function StudyApp(): ReactElement {
   const [view, setView] = useState<View>({ kind: 'learn' })
-  const [dialog, setDialog] = useState<'import' | 'settings' | 'goal' | null>(null)
+  const [dialog, setDialog] = useState<'import' | 'settings' | 'goal' | 'update' | null>(null)
   const [refreshToken, setRefreshToken] = useState(0)
   const [toast, setToast] = useState<{ message: string; tone: 'ok' | 'error' } | null>(null)
   const [restarting, setRestarting] = useState(false)
   const [hostVersion, setHostVersion] = useState<string | null>(null)
+  /** A published version newer than this build, or null when there is nothing to say. */
+  const [latestVersion, setLatestVersion] = useState<string | null>(null)
 
   const bump = (): void => setRefreshToken(value => value + 1)
 
@@ -64,6 +67,14 @@ export function StudyApp(): ReactElement {
     api<{ version: string }>('/health')
       .then(value => setHostVersion(value.version))
       .catch(() => setHostVersion(null))
+  }, [])
+
+  // A local build ahead of npm is normal, and a failed check is not worth a
+  // message: only a strictly newer published version produces the hint.
+  useEffect(() => {
+    api<{ latest: string | null }>('/update')
+      .then(value => setLatestVersion(value.latest !== null && isNewer(PLUGIN_VERSION, value.latest) ? value.latest : null))
+      .catch(() => setLatestVersion(null))
   }, [])
 
   // The panel and the Host are reloaded separately: an older Host is worth a
@@ -164,6 +175,18 @@ export function StudyApp(): ReactElement {
               {staleHost ? ' · Host 需重载' : ''}
             </span>
           )}
+          {focusMode ? null : (
+            <button
+              type="button"
+              className={latestVersion === null ? 'study-update' : 'study-update has-new'}
+              title={latestVersion === null ? '检查更新' : `有新版本 v${latestVersion}：点开看详情`}
+              aria-label="检查更新"
+              onClick={() => setDialog('update')}
+            >
+              ↑
+            </button>
+          )}
+
           {focusMode ? null : <span className="study-sub">{subtitle}</span>}
           <div className="study-head-nav">
             {focusMode ? null : (
@@ -214,6 +237,7 @@ export function StudyApp(): ReactElement {
           <MaterialPage
             mid={view.mid}
             {...(view.uid === undefined ? {} : { initialUid: view.uid })}
+            {...(view.page === undefined ? {} : { initialPage: view.page })}
             {...(view.planId === undefined ? {} : { planId: view.planId })}
             refreshToken={refreshToken}
             onBack={() => setView(view.planId === undefined ? { kind: 'library' } : { kind: 'plan', pid: view.planId })}
@@ -243,6 +267,15 @@ export function StudyApp(): ReactElement {
               })
             }
             onExit={() => setView({ kind: 'learn' })}
+            onOpenPage={page =>
+              setView({
+                kind: 'material',
+                mid: view.mid,
+                uid: view.unit.uid,
+                ...(view.planId === undefined ? {} : { planId: view.planId }),
+                page,
+              })
+            }
             onChanged={bump}
           />
         ) : null}
@@ -322,6 +355,7 @@ export function StudyApp(): ReactElement {
             }}
           />
         ) : null}
+        {dialog === 'update' ? <UpdateDialog onClose={() => setDialog(null)} onLatest={setLatestVersion} /> : null}
         {dialog === 'settings' ? (
           <SettingsDialog
             onClose={() => setDialog(null)}

@@ -23,19 +23,25 @@ export const ACTION_SYSTEM = [
   '公式用 LaTeX：行内 $...$。',
 ].join('\n')
 
-export const JUDGE_TIMEOUT_MS = 60_000
-
-/** Writing a round of mastery questions is one longer call. */
-export const QUESTION_TIMEOUT_MS = 90_000
-
-/** Pulling the knowledge points out of one section. */
-export const CONCEPT_TIMEOUT_MS = 60_000
-
-/** Writing 1–3 more questions for the points still open. */
-export const QUIZ_WRITE_TIMEOUT_MS = 90_000
-
 /** Output budget a structured call retries with after an empty or capped run. */
 const RETRY_MAX_TOKENS = 8_192
+
+/** The ceiling a retry may raise a caller's own budget to. */
+const RETRY_CEILING = 16_384
+
+/**
+ * The retry request for a call that ran out of room.
+ *
+ * Only a budget the caller set can be raised. When the request carries none, the
+ * model's own limit decided, and guessing a bigger number would either be a
+ * no-op or an API error past the model's maximum — so the same request is sent
+ * once more, which still covers a transient empty answer.
+ */
+function retryRequest(request: TextRequest): TextRequest {
+  if (request.maxTokens === undefined) return request
+  const budget = Math.max(RETRY_MAX_TOKENS, request.maxTokens * 2)
+  return { ...request, maxTokens: Math.min(RETRY_CEILING, budget) }
+}
 
 /**
  * One structured completion: JSON in, JSON out, with one bigger-budget retry.
@@ -53,8 +59,7 @@ export async function completeStructured(provider: TextProvider, request: TextRe
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error
     if (error.code !== 'max-tokens' && error.code !== 'empty') throw error
-    const budget = Math.max(RETRY_MAX_TOKENS, (request.maxTokens ?? RETRY_MAX_TOKENS) * 2)
-    return await provider.complete({ ...request, maxTokens: Math.min(16_384, budget) })
+    return await provider.complete(retryRequest(request))
   }
 }
 
@@ -75,8 +80,7 @@ export async function completeStructuredJson<T>(
   try {
     return { value: accept(parseJsonObject(first.text)), text: first.text, usage: first.usage, attempts: 1 }
   } catch (error) {
-    const budget = Math.max(RETRY_MAX_TOKENS * 2, (request.maxTokens ?? RETRY_MAX_TOKENS) * 2)
-    const retry = await provider.complete({ ...request, maxTokens: Math.min(16_384, budget) })
+    const retry = await provider.complete(retryRequest(request))
     try {
       return { value: accept(parseJsonObject(retry.text)), text: retry.text, usage: retry.usage, attempts: 2 }
     } catch {

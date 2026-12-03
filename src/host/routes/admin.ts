@@ -7,9 +7,13 @@
  */
 import { settingsView } from '../../core/settings.ts'
 import { PLUGIN_VERSION } from '../../core/version.ts'
+import { makeUpdateCheck } from '../update.ts'
 import type { SettingsUpdate } from '../../core/views.ts'
 import { requireService, send } from './shared.ts'
 import type { RouteContext } from './shared.ts'
+
+/** One cache for the process: the panel asks on every mount, npm sees one a day. */
+const defaultUpdateCheck = makeUpdateCheck()
 
 export async function getAdmin(ctx: RouteContext): Promise<void> {
   const { res, path } = ctx
@@ -21,6 +25,13 @@ export async function getAdmin(ctx: RouteContext): Promise<void> {
       version: PLUGIN_VERSION,
       hostTime: new Date().toISOString(),
     })
+    return
+  }
+  if (path === '/update') {
+    // Always 200: "no newer version" and "could not check" look the same to the
+    // panel, and neither is an error worth showing.
+    const check = ctx.extras.updateCheck ?? defaultUpdateCheck
+    send(res, 200, { ok: true, value: await check({ force: ctx.query.get('force') === '1' }) })
     return
   }
   if (path === '/settings') {

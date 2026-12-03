@@ -38,6 +38,8 @@ export interface StudyRouteExtras {
   usage?: UsageService
   /** Restart only this plugin's loader entry, not the DSH process. */
   restartPlugin?: () => void
+  /** Seam for the npm version check, so checks never touch the network. */
+  updateCheck?: (options?: { force?: boolean }) => Promise<{ latest: string | null; checkedAt: string }>
 }
 
 /** One request, already authenticated, narrowed and parsed. */
@@ -122,6 +124,38 @@ export function sameOrigin(req: IncomingMessage): boolean {
     return new URL(origin).host === req.headers.host
   } catch {
     return false
+  }
+}
+
+/** One server-sent-event response: the answer appears while it is written. */
+export interface EventStream {
+  send(event: string, data: unknown): void
+  end(): void
+}
+
+/**
+ * Open a streamed response.
+ *
+ * No content-length and no compression: the body grows, and a buffering layer
+ * would defeat the whole point of sending it in pieces.
+ */
+export function beginStream(res: ServerResponse): EventStream {
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  })
+  let closed = false
+  return {
+    send(event, data) {
+      if (closed) return
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+    },
+    end() {
+      if (closed) return
+      closed = true
+      res.end()
+    },
   }
 }
 

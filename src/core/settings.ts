@@ -22,7 +22,7 @@ import type { KeyFileMode, SettingsUpdate, SettingsView } from './views.ts'
 export const MAX_QUICK_ACTIONS = 3
 /** Button text limit; longer labels would push the bar too wide. */
 export const QUICK_LABEL_MAX = 6
-/** Instruction limit, same as the question cap on /ask. */
+/** Instruction limit for one quick action, edited in settings. */
 export const QUICK_PROMPT_MAX = 400
 /** Bounds for the section text sent with a question. */
 export const CONTEXT_CHARS_MIN = 500
@@ -43,7 +43,6 @@ export const DEFAULT_STUDY: StudyPreferences = {
   verifyNotes: false,
   showInsights: true,
   concurrency: 1,
-  requestTimeoutMs: 120_000,
   contextChars: 8_000,
   askContext: 'expand',
   pricing: { currency: 'USD', inputPerMillion: 0, cacheInputPerMillion: 0, outputPerMillion: 0 },
@@ -55,8 +54,9 @@ export const DEFAULT_TEXT: TextEngineSettings = {
   kind: 'dsh',
   model: '',
   temperature: 0.3,
-  maxTokens: 4096,
-  timeoutMs: 120_000,
+  // No budget and no short deadline: the engine uses the model's own output
+  // limit, and the timeout only catches a dead connection.
+  timeoutMs: 300_000,
 }
 
 /** Disabled optional capability. */
@@ -142,7 +142,8 @@ function normalizeText(value: unknown): TextEngineSettings {
     ...(apiKeyEnv === undefined ? {} : { apiKeyEnv }),
     ...(model === undefined ? {} : { model }),
     ...(temperature === undefined ? {} : { temperature: clamp(temperature, 0, 2) }),
-    ...(maxTokens === undefined ? {} : { maxTokens: clamp(Math.round(maxTokens), 256, 32_768) }),
+    // An empty field means "no floor": the model's own output limit is used.
+    ...(maxTokens === undefined || maxTokens <= 0 ? {} : { maxTokens: clamp(Math.round(maxTokens), 256, 32_768) }),
     ...(timeoutMs === undefined ? {} : { timeoutMs: clamp(Math.round(timeoutMs), 1_000, 600_000) }),
   }
 }
@@ -174,7 +175,6 @@ function normalizeStudy(value: unknown): StudyPreferences {
   const maxInterval = num(input.maxIntervalDays)
   const daily = num(input.dailyNewUnits)
   const concurrency = num(input.concurrency)
-  const timeout = num(input.requestTimeoutMs)
   const pricing = record(input.pricing)
   const currency = pricing.currency === 'CNY' ? 'CNY' : 'USD'
   const inputPrice = Math.max(0, num(pricing.inputPerMillion) ?? 0)
@@ -189,7 +189,6 @@ function normalizeStudy(value: unknown): StudyPreferences {
     verifyNotes: bool(input.verifyNotes, DEFAULT_STUDY.verifyNotes),
     showInsights: bool(input.showInsights, DEFAULT_STUDY.showInsights),
     concurrency: clamp(Math.round(concurrency ?? DEFAULT_STUDY.concurrency), 1, 4),
-    requestTimeoutMs: clamp(Math.round(timeout ?? DEFAULT_STUDY.requestTimeoutMs), 5_000, 600_000),
     contextChars: clamp(Math.round(num(input.contextChars) ?? DEFAULT_STUDY.contextChars), CONTEXT_CHARS_MIN, CONTEXT_CHARS_MAX),
     askContext: contextOf(input.askContext, DEFAULT_STUDY.askContext),
     pricing: {

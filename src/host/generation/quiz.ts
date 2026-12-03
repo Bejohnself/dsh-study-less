@@ -13,7 +13,7 @@ import { StudyError } from '../service.ts'
 import type { GenerationService } from '../generation.ts'
 import type { GenerateQuizInput } from './shared.ts'
 import { normalizeQuizItems } from './normalize.ts'
-import { QUIZ_WRITE_TIMEOUT_MS, completeStructuredJson } from './shared.ts'
+import { completeStructuredJson } from './shared.ts'
 
 export async function generateQuiz(svc: GenerationService, input: GenerateQuizInput): Promise<{ jobId: string }> {
   if (!(await svc.textReady())) throw new StudyError('unsupported', '还没有配置文本引擎')
@@ -102,28 +102,17 @@ export async function moreQuizItems(
   })
   const settings = await svc.requireSettings()
   const provider = textProviderFrom(settings, svc.deps)
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), QUIZ_WRITE_TIMEOUT_MS)
-  try {
-    // 8k, not 4k: a reasoning model spends the same budget on its thinking, and
-    // a truncated answer used to surface as "出题失败：Unterminated string".
-    const result = await completeStructuredJson(
-      provider,
-      {
-        system: prompt.system,
-        user: prompt.user,
-        temperature: 0.4,
-        maxTokens: 8_192,
-        signal: controller.signal,
-      },
-      parsed => normalizeQuizItems(parsed).slice(0, input.count),
-    )
-    const usage = await svc.deps.usage.record(result.usage)
-    return { items: result.value, usage }
-  } catch (error) {
-    if (controller.signal.aborted) throw new StudyError('unsupported', '出题超时：稍后再试')
-    throw error
-  } finally {
-    clearTimeout(timer)
-  }
+  // No budget of our own: the model's limit decides, and a truncated answer
+  // still gets one bigger-budget retry inside completeStructuredJson.
+  const result = await completeStructuredJson(
+    provider,
+    {
+      system: prompt.system,
+      user: prompt.user,
+      temperature: 0.4,
+    },
+    parsed => normalizeQuizItems(parsed).slice(0, input.count),
+  )
+  const usage = await svc.deps.usage.record(result.usage)
+  return { items: result.value, usage }
 }

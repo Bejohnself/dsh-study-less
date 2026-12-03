@@ -270,6 +270,8 @@ export const PANELS_CSS = `/* ---------- 0.2: sub navigation, dashboards, insigh
 [data-dsh-study] .study-quiz-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--s-muted); }
 /* 出题花费是头行里最次的信息：贴右端，跟题号那一排同一行，不另起一块。 */
 [data-dsh-study] .study-quiz-head .study-usage-note { margin: 0 0 0 auto; line-height: 1.4; text-align: right; }
+[data-dsh-study] .study-quiz-page { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+[data-dsh-study] .study-quiz-page:hover { color: var(--s-text); text-decoration-thickness: 2px; }
 [data-dsh-study] .study-quiz-index { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 999px; background: var(--s-primary-soft); color: var(--s-primary-ink); font-weight: 650; }
 [data-dsh-study] .study-quiz-type { text-transform: uppercase; letter-spacing: .05em; font-size: 10.5px; }
 [data-dsh-study] .study-quiz-choices { display: flex; flex-direction: column; gap: 6px; }
@@ -647,6 +649,11 @@ export const PANELS_CSS = `/* ---------- 0.2: sub navigation, dashboards, insigh
   white-space: nowrap;
 }
 [data-dsh-study] .study-version.is-stale { color: var(--s-warning); border-color: var(--s-warning); background: var(--s-warning-soft); }
+[data-dsh-study] .study-update { order: 2; margin-left: -8px; position: relative; align-self: center; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 1px solid var(--s-border); border-radius: 3px; background: var(--s-surface); color: var(--s-faint); font-size: 11px; line-height: 1; cursor: pointer; }
+[data-dsh-study] .study-update:hover { color: var(--s-text); border-color: var(--s-border-strong); }
+[data-dsh-study] .study-update.has-new { color: var(--s-danger); border-color: var(--s-danger); }
+[data-dsh-study] .study-update.has-new::after { content: ''; position: absolute; top: -3px; right: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--s-danger); }
+[data-dsh-study] .study-update-line { margin: 0 0 10px; font-size: 12.5px; }
 [data-dsh-study] .study-panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 12px; }
 /* 标题与切换键一行，说明单独一行，详细内容在下面：三样都不挤在一行。 */
 [data-dsh-study] .study-panel-head.is-split { flex-direction: column; align-items: stretch; gap: 6px; }

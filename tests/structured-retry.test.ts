@@ -54,7 +54,9 @@ test('an empty answer is retried the same way; other failures are thrown as-is',
   })
   assert.equal(empty.text, '{"ok":true}')
   assert.equal(seen.length, 2)
-  assert.ok((seen[1]!.maxTokens ?? 0) >= 8_192, 'the retry has a floor well above the default')
+  // No budget of our own: the model's limit decided, and guessing a bigger
+  // number could exceed it, so the same request is retried.
+  assert.equal('maxTokens' in seen[1]!, false, 'an unbudgeted retry does not invent a number')
 
   const fatal: TextRequest[] = []
   await assert.rejects(
