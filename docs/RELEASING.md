@@ -8,24 +8,29 @@
 # 1. 改版本（package.json，插件与网页版共用同一个号）
 npm version patch --no-git-tag-version     # 或 minor / 指定 1.2.3
 
-# 2. 闸门
+# 2. 更新日志进清单（对话框读的是 package.json 里这份，不是文件本身）
+npm run changelog
+
+# 3. 闸门
 npm test && npm run check
 
-# 3. 打包自检：只许出现 lib、dist-web、icon.svg、cordis.patch.yml、README、LICENSE
+# 4. 打包自检：只许出现 lib、dist-web、icon.svg、cordis.patch.yml、README、LICENSE
 npm pack --dry-run
 
-# 4. 提交、打标签
+# 5. 提交、打标签
 git add -A && git commit -m "chore(release): v1.2.3"
 git tag -a v1.2.3 -m "v1.2.3" && git push && git push --tags
 
-# 5. 发 npm（账号是 auth-and-writes，必须带一次性密码）
+# 6. 发 npm（账号是 auth-and-writes，必须带一次性密码）
 npm publish --otp=123456
 
-# 6. GitHub Release
+# 7. GitHub Release
 gh release create v1.2.3 --title "v1.2.3" --notes "..."
 ```
 
 `prepublishOnly` 会自动跑 `npm run build && npm run build:web`，所以 `lib/` 与 `dist-web/` 永远是当前源码的产物，且都不进 git。
+
+发版前在 `CHANGELOG.md` 顶部加一段 `## <版本> · <日期>`，再跑 `npm run changelog` 把它抄进 `package.json` 的 `dshStudy.changelog`：更新对话框读的是清单里的这份（文件本身也随构建内联一份，作为离线兜底）。`npm test` 会校验两份一致、且 `package.json` 的版本在日志里找得到，漏一步都红。
 
 ## 包里有什么、没有什么
 

@@ -9,7 +9,8 @@ DSH Web GUI 的知止插件：把目标翻译成「读哪些节、每个知识�
 |---|---|
 | `src/core/` | 领域规则与文件仓库：掌握度、FSRS、计划门、结构切分（只依赖 node 内置） |
 | `src/host/` | 服务外壳与编排：`service/` `routes/` `tools/` `generation/` `providers/` |
-| `src/host/update.ts` | 版本检查：读 npm 公开版本号，24h 缓存，失败静默（唯一的自发出站请求） |
+| `src/host/update.ts` | 版本检查：读 npm 版本清单（更新日志就在同一条响应里），24h 缓存，失败静默（唯一的自发出站请求） |
+| `CHANGELOG.md` + `src/core/version.ts` | 更新日志：`npm run changelog` 同步进 `package.json` 的 `dshStudy` 字段随包发布，失败回退包内内联版；对话框按「≥ 当前版本、≤ npm 最新、最多三段」筛选 |
 | `src/client/` | React 面板，只读 `/study-api`，从不直接写文件 |
 | `src/client/masterySky.ts` | 知识点星图布局：螺旋单臂、相邻节共用一颗星、略读标记与缩放变换（纯函数，可单测） |
 | `src/client/components/reader/usePaging.ts` | 阅读面翻节：上一节/下一节、←/→ 快捷键与左右箭头的定位 |

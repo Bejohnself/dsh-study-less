@@ -84,3 +84,31 @@ test('a manual check ignores the cache and replaces it', async () => {
   assert.equal(fake.calls(), 2)
   assert.equal((await check()).latest, '1.1.0', 'the forced answer becomes the cache')
 })
+// ── 更新说明随版本清单回来 ──
+
+test('notes ride along with the version manifest', async () => {
+  const fake = registry([() => json({ version: '1.0.9', dshStudy: { changelog: '## 1.0.9 · 2026-12-03\n\n- 新' } })])
+  const status = await makeUpdateCheck({ fetch: fake.fetch })()
+  assert.equal(status.latest, '1.0.9')
+  assert.equal(status.notes?.includes('1.0.9'), true)
+  assert.equal(fake.calls(), 1, 'one request carries both')
+})
+
+test('a manifest without notes still reports the version', async () => {
+  const fake = registry([() => json({ version: '1.0.9' })])
+  const status = await makeUpdateCheck({ fetch: fake.fetch })()
+  assert.equal(status.latest, '1.0.9')
+  assert.equal(status.notes, null)
+})
+
+test('junk instead of notes is dropped, not rendered', async () => {
+  const fake = registry([() => json({ version: '1.0.9', dshStudy: { changelog: '404: Not Found' } })])
+  assert.equal((await makeUpdateCheck({ fetch: fake.fetch })()).notes, null)
+})
+
+test('a staged placeholder carries neither version nor notes', async () => {
+  const fake = registry([() => json({ version: '1.0.9', stub: true, dshStudy: { changelog: '## 1.0.9' } })])
+  const status = await makeUpdateCheck({ fetch: fake.fetch })()
+  assert.equal(status.latest, null)
+  assert.equal(status.notes, null)
+})

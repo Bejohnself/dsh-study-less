@@ -50,6 +50,8 @@ run([
   '--external:react/jsx-runtime',
   '--define:process.env.NODE_ENV="production"',
   `--define:__STUDY_VERSION__=${JSON.stringify(pkg.version)}`,
+  // Release notes are compiled in: the dialog never fetches them.
+  '--loader:.md=text',
   '--minify',
   '--log-level=warning',
   '--outfile=lib/client.body.cjs',

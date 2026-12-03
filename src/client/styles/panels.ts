@@ -654,6 +654,22 @@ export const PANELS_CSS = `/* ---------- 0.2: sub navigation, dashboards, insigh
 [data-dsh-study] .study-update.has-new { color: var(--s-danger); border-color: var(--s-danger); }
 [data-dsh-study] .study-update.has-new::after { content: ''; position: absolute; top: -3px; right: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--s-danger); }
 [data-dsh-study] .study-update-line { margin: 0 0 10px; font-size: 12.5px; }
+/* 更新日志：对话框里独立滚动，长历史不把「再查一次」顶出屏幕。 */
+[data-dsh-study] .study-changelog { max-height: min(46vh, 400px); overflow-y: auto; margin: 0 0 12px; padding-right: 2px; }
+[data-dsh-study] .study-changelog-entry { padding: 12px 0; border-top: 1px solid var(--s-border); }
+[data-dsh-study] .study-changelog-entry:first-child { padding-top: 0; border-top: 0; }
+[data-dsh-study] .study-changelog-entry > h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+[data-dsh-study] .study-changelog-body { font-size: 12.5px; line-height: 1.8; color: var(--s-text); }
+[data-dsh-study] .study-changelog-body > :first-child { margin-top: 0; }
+[data-dsh-study] .study-changelog-body h3 { margin: 10px 0 4px; font-size: 12.5px; color: var(--s-muted); font-weight: 600; }
+[data-dsh-study] .study-changelog-body p,
+[data-dsh-study] .study-changelog-body ul { margin: 4px 0; }
+[data-dsh-study] .study-changelog-body ul { padding-left: 1.4em; }
+[data-dsh-study] .study-changelog-more { margin: 0 0 12px; font-size: 12px; }
+/* 还没装上的版本：用提示红压一压，混入正文色避免整段发亮。 */
+[data-dsh-study] .study-changelog-entry.is-new > h3 { color: var(--s-danger); }
+[data-dsh-study] .study-changelog-entry.is-new .study-changelog-body { color: color-mix(in srgb, var(--s-danger) 60%, var(--s-text)); }
+[data-dsh-study] .study-changelog-entry.is-new .study-changelog-body h3 { color: color-mix(in srgb, var(--s-danger) 50%, var(--s-muted)); }
 [data-dsh-study] .study-panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 12px; }
 /* 标题与切换键一行，说明单独一行，详细内容在下面：三样都不挤在一行。 */
 [data-dsh-study] .study-panel-head.is-split { flex-direction: column; align-items: stretch; gap: 6px; }

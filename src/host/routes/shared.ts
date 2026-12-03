@@ -19,6 +19,7 @@ import type { QuizSessionService } from '../quizSessions.ts'
 import { StudyError, type StudyService } from '../service.ts'
 import type { SettingsService } from '../settings.ts'
 import type { UsageService } from '../usage.ts'
+import type { UpdateStatus } from '../update.ts'
 
 /** One Host route registration. */
 export interface StudyRoute {
@@ -39,7 +40,7 @@ export interface StudyRouteExtras {
   /** Restart only this plugin's loader entry, not the DSH process. */
   restartPlugin?: () => void
   /** Seam for the npm version check, so checks never touch the network. */
-  updateCheck?: (options?: { force?: boolean }) => Promise<{ latest: string | null; checkedAt: string }>
+  updateCheck?: (options?: { force?: boolean }) => Promise<UpdateStatus>
 }
 
 /** One request, already authenticated, narrowed and parsed. */

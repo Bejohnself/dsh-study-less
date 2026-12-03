@@ -46,6 +46,8 @@ run([
   `--define:${define}`,
   // No DSH host here: the settings dialog hides "复用 DSH 模型".
   '--define:__STUDY_NO_DSH__=true',
+  // Release notes are compiled in: the dialog never fetches them.
+  '--loader:.md=text',
   '--minify',
   '--log-level=warning',
   '--outfile=dist-web/app.js',

@@ -144,6 +144,7 @@ const routes = makeStudyRoutes(service, {
   updateCheck: async options => ({
     latest: options?.force === true ? '9.9.10' : '9.9.9',
     checkedAt: '2026-01-01T00:00:00.000Z',
+    notes: '## 9.9.9 · 2026-01-01\n\n- 远端说明',
   }),
 })
 const server = createServer((req, res) => {
@@ -174,6 +175,7 @@ try {
   console.log('health:', health.status, health.body.version)
   const update = await call('/update')
   if (update.status !== 200 || update.body.value?.latest !== '9.9.9') throw new Error('update route mismatch')
+  if (!String(update.body.value?.notes ?? '').includes('远端说明')) throw new Error('update route lost the release notes')
   console.log('update:', update.status, update.body.value.latest)
   const forced = await call('/update?force=1')
   if (forced.body.value?.latest !== '9.9.10') throw new Error('force did not reach the checker')

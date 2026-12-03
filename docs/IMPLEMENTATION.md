@@ -66,7 +66,7 @@ library root/
 
 ## 主要 API
 
-所有接口在 `/study-api` 下，仅接受本机回环且同源。`GET /update` 返回 `{ latest, checkedAt }`：`latest` 是 npm 上的公开版本号（24 小时缓存、失败为 `null`），页面只在严格更新时在版本旁提示；带 `?force=1` 时跳过缓存——主页版本号旁的 ↑ 会打开检查弹窗走这条；后台则是静默的 24 小时一次。`POST /ask` 默认回 `{ ok, value }`；带 `stream: true` 时改为 `text/event-stream`，依次发 `event: delta`（`{ text }`）、`event: done`（`{ truncated, usage }`），失败发 `event: error`（`{ code, message }`），客户端断开即中止生成：
+所有接口在 `/study-api` 下，仅接受本机回环且同源。`GET /update` 返回 `{ latest, checkedAt, notes }`：`latest` 是 npm 上的公开版本号（24 小时缓存、失败为 `null`），`notes` 是同一份清单里的更新日志（取自 `package.json` 的 `dshStudy.changelog`，缺失为 `null`），页面只在严格更新时在版本旁提示；带 `?force=1` 时跳过缓存——主页版本号旁的 ↑ 会打开检查弹窗走这条；后台则是静默的 24 小时一次。`POST /ask` 默认回 `{ ok, value }`；带 `stream: true` 时改为 `text/event-stream`，依次发 `event: delta`（`{ text }`）、`event: done`（`{ truncated, usage }`），失败发 `event: error`（`{ code, message }`），客户端断开即中止生成：
 
 - 读：`/library`、`/material`、`/unit`、`/pdf`、`/today`、`/clock`、`/plans`、`/plan`、`/quiz`、`/quiz/sessions`、`/quiz/session`、`/jobs`、`/settings`、`/usage`；`/due` 属于旧账（按节 FSRS）
 - 写：`/import/url`、`/unit/complete`、`/unit/uncomplete`、`/plan/update`、`/plan/close`、`/plan/concepts`（给一节补知识点）、`/goal/create`、`/plan/create`、`/plan/delete`、`/plan/retry-chat`、`/material/archive`、`/material/delete`；`/review`、`/quiz/submit` 只服务旧账
