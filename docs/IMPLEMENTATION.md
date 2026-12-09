@@ -33,7 +33,7 @@ README 那张「掌握度怎么变」已经落地（v0.8 起）：作答、申�
 
 ```
 library root/
-├─ materials/<mid>/        # manifest.json / pages / source / layout / units/<uid>/{notes.md,meta.json,quiz.json,blocks.json,extras}
+├─ materials/<mid>/        # manifest.json / bookmarks.json / pages / source / layout / units/<uid>/{notes.md,meta.json,quiz.json,blocks.json,extras}
 ├─ concepts/<cid>.json     # 全局概念，跨资料共享
 ├─ plans/<pid>.json        # 目标、节级路线（每节含档位）、交付物与期限
 ├─ books/<bid>/            # 自编书：book.json + chapters/*.md + 章节练习 + book.md
@@ -58,7 +58,7 @@ library root/
 | 动画 | 关闭 | 先做文生 SVG/HTML，视频 API 预留 |
 | 嵌入 | 关闭 | 语义检索/相关推荐，不是导入加速 |
 
-练习使用 `quiz-sessions` 单题会话：**每次只出一道题**，题目当场写、覆盖本节最多三个未到档知识点，判分和出题是两次调用：`answer` 只判分并立刻回反馈，`next` 再写下一道（按钮上显示已等秒数）；不建题库、不保存做过的题。题目难度跟着余量走：离阈值远出易题（学习率 0.14），越接近越往上走；最后一档是概率的——约 1/3 是难题（0.22），其余仍是普通题（0.18），不靠难题才能结案；答错会退回易档。难度由系统在出题后按题干结构复核（两问、证明、长度、要点数、推断词），出题模型的标签不入账；会话给的档位只决定这一题写多难。出题是一条 8k 预算的结构化调用，遇到截断会用更大预算重试一次。挑哪几个看「离到档还差多少」——先推最接近阈值的，一个点连着几题推过去，而不是把整节各考一遍；答对时这道题挂着的知识点**一起记证据**，答错只扣主考点，免得一题算成三个错。**同一个知识点不会被同一道题考第二次**，这条由 `knowledge.json` 按「知识点 × 题干」指纹排重保证，出题侧把刚出过的题干作为 avoid 传下去。同一节默认续答（`/quiz/session/start` 带 `restart: true` 才重开）。主观题（`recall`/`apply`/`evidence`）由模型判分，判的是**答案对不对**，不是和参考步骤像不像：评分要点只用来判断「交代完整了没有」，换一种解法、换一套记号、换个顺序都算通过，数学题的换元/构造/从结论反推只要每步成立就判过；只有结论错、自相矛盾，或方向对但漏掉题干明确要求的条件与依据，才降到 partial / fail。判错可走 `/quiz/session/appeal` 提交 rebuttal，模型会结合原答案与 rebuttal 重新判定，可多次申诉，最后一次为准；**改判会重算这个知识点的掌握度**（改对的涨幅按 0.7 折计入，改错正常扣）；直接抄评分要点或解析的 rebuttal 会被拒绝。没有文本引擎时练习直接说明原因，不再退回自评：出题和判分都要模型。
+练习使用 `quiz-sessions` 单题会话：**每次只出一道题**，题目当场写、覆盖本节最多三个未到档知识点，判分和出题是两次调用：`answer` 只判分并立刻回反馈，返回前顺手在后台把下一题写好（只在内存，按焦点集合校验，不符就丢弃重写），`next` 直接取用、取不到才现场写（按钮上显示已等秒数）；不建题库、不保存做过的题，预写的题也不落盘。题目难度跟着余量走：离阈值远出易题（学习率 0.14），越接近越往上走；最后一档是概率的——约 1/3 是难题（0.22），其余仍是普通题（0.18），不靠难题才能结案；答错会退回易档。难度由系统在出题后按题干结构复核（两问、证明、长度、要点数、推断词），出题模型的标签不入账；会话给的档位只决定这一题写多难。出题是一条 8k 预算的结构化调用，遇到截断会用更大预算重试一次。挑哪几个看「离到档还差多少」——先推最接近阈值的，一个点连着几题推过去，而不是把整节各考一遍；答对时这道题挂着的知识点**一起记证据**，答错只扣主考点，免得一题算成三个错。**同一个知识点不会被同一道题考第二次**，这条由 `knowledge.json` 按「知识点 × 题干」指纹排重保证，出题侧把刚出过的题干作为 avoid 传下去；增量题只发涉及知识点所在页的原文（整节原文留给没有导读的节），不再每题重发整节。同一节默认续答（`/quiz/session/start` 带 `restart: true` 才重开）。主观题（`recall`/`apply`/`evidence`）由模型判分，判的是**答案对不对**，不是和参考步骤像不像：评分要点只用来判断「交代完整了没有」，换一种解法、换一套记号、换个顺序都算通过，数学题的换元/构造/从结论反推只要每步成立就判过；只有结论错、自相矛盾，或方向对但漏掉题干明确要求的条件与依据，才降到 partial / fail。判错可走 `/quiz/session/appeal` 提交 rebuttal，模型会结合原答案与 rebuttal 重新判定，可多次申诉，最后一次为准；**改判会重算这个知识点的掌握度**（改对的涨幅按 0.7 折计入，改错正常扣）；直接抄评分要点或解析的 rebuttal 会被拒绝。没有文本引擎时练习直接说明原因，不再退回自评：出题和判分都要模型。
 
 输出预算默认**不传**，交给模型自己的上限；设置里的 `maxTokens` 留空即为不传，填了则当**下限**（单次调用要得更多按调用走，要得更少也抬到下限——思考与正文共用这份额度，压得比模型默认更低只会让回答更容易被思考吃光）。超时（`timeoutMs`，默认 300 秒）只兜真卡死的连接，思考慢不算超时；以前 DSH 引擎没有截止时间，卡住的调用会一直等，三处 60–90 秒的专用超时也一并收掉了。没有任何生成调用自带预算：出题、判分、抽概念、导读、路径、问一问全部不传，模型自己的上限说了算。撞上限或空正文时自动重跑一次：调用方显式设了预算才加大（最大 16384），没设就原样再发一次，不猜数字。问一问也不限问题长度（请求体 1 MiB 与选段 10k 仍是传输闸门）。**思考强度不改**——它属于模型选择本身，DSH 会拒绝给不支持档位的模型（很多第三方 API）传这个字段。
 
@@ -69,11 +69,11 @@ library root/
 所有接口在 `/study-api` 下，仅接受本机回环且同源。`GET /update` 返回 `{ latest, checkedAt, notes }`：`latest` 是 npm 上的公开版本号（24 小时缓存、失败为 `null`），`notes` 是同一份清单里的更新日志（取自 `package.json` 的 `dshStudy.changelog`，缺失为 `null`），页面只在严格更新时在版本旁提示；带 `?force=1` 时跳过缓存——主页版本号旁的 ↑ 会打开检查弹窗走这条；后台则是静默的 24 小时一次。`POST /ask` 默认回 `{ ok, value }`；带 `stream: true` 时改为 `text/event-stream`，依次发 `event: delta`（`{ text }`）、`event: done`（`{ truncated, usage }`），失败发 `event: error`（`{ code, message }`），客户端断开即中止生成：
 
 - 读：`/library`、`/material`、`/unit`、`/pdf`、`/today`、`/clock`、`/plans`、`/plan`、`/quiz`、`/quiz/sessions`、`/quiz/session`、`/jobs`、`/settings`、`/usage`；`/due` 属于旧账（按节 FSRS）
-- 写：`/import/url`、`/unit/complete`、`/unit/uncomplete`、`/plan/update`、`/plan/close`、`/plan/concepts`（给一节补知识点）、`/goal/create`、`/plan/create`、`/plan/delete`、`/plan/retry-chat`、`/material/archive`、`/material/delete`；`/review`、`/quiz/submit` 只服务旧账
+- 写：`/import/url`、`/unit/complete`、`/unit/uncomplete`、`/bookmark`（每节一个，`bookmark: null` 即删除）、`/plan/update`、`/plan/close`、`/plan/concepts`（给一节补知识点）、`/goal/create`、`/plan/create`、`/plan/delete`、`/plan/retry-chat`、`/material/archive`、`/material/delete`；`/review`、`/quiz/submit` 只服务旧账
 - 测试时钟：`/clock` 读当前偏移；`POST /clock` 推进一天，`{ reset: true }` 回到今天；只移动「今天」，不改已写入的证据时间，重启即归零。开发入口（测试时钟、`/plugin/restart`、练习里的「填正确答案 / 填错误答案」）默认不渲染，地址带 `?dev=1` 或 `localStorage["study:dev"]="1"` 才出现；端点本身不设防，这是本地单人应用。
 - 生成：`/generate/plan|unit|quiz|blocks`、`/generate/plan/retry`、`/jobs/:id/cancel`、`/settings/test`、`/plugin/restart`
 - 阅读面：`/layout`（段落几何，按页缓存到 `materials/<mid>/layout/`）、`/ask`（小窗答疑，答完即走、不落库）、`/blocks/merge`（把一块并入上一块；不提供拆分或编辑器）
-- 练习：`/quiz/session/start|answer|next|appeal|finish|reference`（`answer` 只判分，`next` 才写下一道；`start` 默认续答，`restart: true` 重开；传 `concept` 进入该知识点的到期复习；`reference` 取这一题的原文片段；`appeal` 需要 `reason`，可选 `claim` 作为读者主张，最终由 AI 重判）
+- 练习：`/quiz/session/start|answer|next|appeal|finish|reference`（`answer` 只判分，并在返回前把下一题写好放进内存，`next` 取用；端点与响应字段不变；`start` 默认续答，`restart: true` 重开；传 `concept` 进入该知识点的到期复习；`reference` 取这一题的原文片段；`appeal` 需要 `reason`，可选 `claim` 作为读者主张，最终由 AI 重判）
 - 冻结：`/concepts`、`/concept`、`/insights`、`/insight/*`、`/books`、`/book/*`、`/generate/insight`、`/generate/book/*` 返回 404；代码保留，等主链路稳定后再删。
 - 资产：`/asset?mid&uid&name`（HTML/SVG 带 sandbox CSP）
 

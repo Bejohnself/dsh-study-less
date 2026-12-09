@@ -16,6 +16,7 @@ DSH Web GUI 的知止插件：把目标翻译成「读哪些节、每个知识�
 | `src/client/components/reader/usePaging.ts` | 阅读面翻节：上一节/下一节、←/→ 快捷键与左右箭头的定位 |
 | `src/client/components/reader/usePageJump.ts` | 从练习的页码跳回原文：只落一次，之后以读者的滚动位置为准 |
 | `src/client/components/reader/pageJump.ts` | 落页判据：列宽量出来之前不跳、只跳一次（纯函数，可单测） |
+| `src/client/components/reader/useSelection.ts` | 划词：选区文字、浮动菜单位置与页内锚点（放书签、问一问共用） |
 | `src/client/guideAnchor.ts` | 角落浮标几何：拖拽越界裁剪、贴边阈值与贴边后的纵向位置（纯函数，可单测） |
 | `scripts/` | 构建与检查：`build.mjs` 与 `checks/{service,http,ui,adhoc}/` |
 | `tests/` | node:test 纯逻辑单测 |

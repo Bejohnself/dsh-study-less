@@ -5,11 +5,11 @@
  * jumps by page, and MinerU stays an optional high-fidelity backend for formulas
  * and figures.
  */
-import * as pdfjs from '../../vendor/pdfjs/pdf.mjs'
 import type { PdfDocumentProxy, PdfOutlineItem, PdfTextContent } from '../../vendor/pdfjs/pdf.mjs'
 import { layoutPage, type LayoutParagraph, type TextBox } from '../core/layout.ts'
 
-const { getDocument, Util } = pdfjs
+/** The vendored pdf.js namespace, resolved on first use. */
+type Pdfjs = typeof import('../../vendor/pdfjs/pdf.mjs')
 
 /**
  * Where the build ships the Node worker, relative to the bundle.
@@ -19,20 +19,57 @@ const { getDocument, Util } = pdfjs
  * builds copy the worker into `pdfjs/`. The plugin build, the web build and the
  * source layout each inject or fall back to their own path.
  *
- * The vendored facade only types `getDocument`/`Util`, so the switch is reached
- * through the runtime namespace instead of widening the vendored typings.
- */
-declare const __STUDY_PDF_WORKER__: string
-const runtime = pdfjs as unknown as { GlobalWorkerOptions: { workerSrc: string } }
-/*
  * A file URL, not a filesystem path: pdf.js loads the fake worker with a
  * dynamic `import()`, and on Windows `fileURLToPath` yields `C:\...`, whose
  * `c:` prefix the ESM loader rejects as an unsupported protocol.
  */
-runtime.GlobalWorkerOptions.workerSrc = new URL(
+declare const __STUDY_PDF_WORKER__: string
+const WORKER_SRC = new URL(
   typeof __STUDY_PDF_WORKER__ === 'string' ? __STUDY_PDF_WORKER__ : '../../vendor/pdfjs/pdf.worker.mjs',
   import.meta.url,
 ).href
+
+/**
+ * Node-only noise: the vendored pdf.js also carries the display layer, which
+ * announces the missing canvas polyfills every time pdf.mjs or its worker
+ * loads. The Host only reads text and outline (rasterising happens in the
+ * browser), so these three lines are dropped for the life of the process and
+ * every other warning still reaches the console.
+ */
+const CANVAS_WARNINGS = [
+  'Warning: Cannot load "@napi-rs/canvas" package',
+  'Warning: Cannot polyfill `DOMMatrix`',
+  'Warning: Cannot polyfill `Path2D`',
+]
+
+let muted = false
+
+function muteCanvasWarnings(): void {
+  if (muted) return
+  muted = true
+  const warn = console.warn
+  console.warn = (...args: unknown[]) => {
+    const first = args[0]
+    if (typeof first === 'string' && CANVAS_WARNINGS.some(prefix => first.startsWith(prefix))) return
+    warn.apply(console, args)
+  }
+}
+
+let loading: Promise<Pdfjs> | undefined
+
+/** Load pdf.js once; the worker it spawns later hits the same mute. */
+function pdfjs(): Promise<Pdfjs> {
+  if (loading !== undefined) return loading
+  muteCanvasWarnings()
+  loading = import('../../vendor/pdfjs/pdf.mjs').then(module => {
+    // The vendored facade only types `getDocument`/`Util`, so the worker
+    // switch is reached through the runtime namespace.
+    const runtime = module as unknown as { GlobalWorkerOptions: { workerSrc: string } }
+    runtime.GlobalWorkerOptions.workerSrc = WORKER_SRC
+    return module
+  })
+  return loading
+}
 
 /** One page of extracted text. */
 export interface ExtractedPage {
@@ -113,6 +150,7 @@ async function readOutline(doc: PdfDocumentProxy): Promise<OutlineEntry[]> {
  */
 export async function extractPdf(data: Uint8Array, signal?: AbortSignal): Promise<PdfExtraction> {
   if (signal?.aborted) throw new Error('import aborted')
+  const { getDocument } = await pdfjs()
   const task = getDocument({
     data,
     useSystemFonts: false,
@@ -151,13 +189,13 @@ export interface PageLayout {
  * transform puts it in page units, and the font height comes from the vertical
  * part of that matrix, which is why rotated text still gets a sane box.
  */
-function boxesOf(content: PdfTextContent, viewport: { transform: number[] }): TextBox[] {
+function boxesOf(pdf: Pdfjs, content: PdfTextContent, viewport: { transform: number[] }): TextBox[] {
   const boxes: TextBox[] = []
   for (const item of content.items) {
     if (!('str' in item)) continue
     const text = item.str
     if (text.trim().length === 0) continue
-    const tx = Util.transform(viewport.transform, item.transform)
+    const tx = pdf.Util.transform(viewport.transform, item.transform)
     const height = Math.hypot(tx[2]!, tx[3]!) || item.height
     if (height <= 0) continue
     boxes.push({
@@ -183,7 +221,8 @@ export async function extractLayouts(
   signal?: AbortSignal,
 ): Promise<PageLayout[]> {
   if (pages.length === 0) return []
-  const task = getDocument({ data, useSystemFonts: false, verbosity: 0 })
+  const pdf = await pdfjs()
+  const task = pdf.getDocument({ data, useSystemFonts: false, verbosity: 0 })
   try {
     const doc = await task.promise
     const out: PageLayout[] = []
@@ -197,7 +236,7 @@ export async function extractLayouts(
         page,
         width: viewport.width,
         height: viewport.height,
-        paragraphs: layoutPage(boxesOf(content, viewport), { width: viewport.width, height: viewport.height }),
+        paragraphs: layoutPage(boxesOf(pdf, content, viewport), { width: viewport.width, height: viewport.height }),
       })
       proxy.cleanup()
     }

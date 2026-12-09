@@ -5,6 +5,7 @@
  */
 import {useEffect, useRef, useState} from 'react'
 import type {ReactElement} from 'react'
+import type {BookmarkRecord} from '../../../core/types.ts'
 
 import {api} from '../../api.ts'
 import {loadPdfjs, openPdfDocument, openPdfText, pageRatios, ratioOf, type PdfRenderTask, type PdfTextContent, type PdfViewport} from '../../pdf.ts'
@@ -158,6 +159,73 @@ export function withAlpha(hex: string, alpha: number): string {
   return `rgba(${String(red)}, ${String(green)}, ${String(blue)}, ${String(alpha)})`
 }
 
+/**
+ * 书签色条：贴在被选文字的左边，点一下才露出删除。
+ *
+ * 坐标存的是页内比例，色条与按钮都按当前页框现算，缩放后跟着走。
+ */
+function BookmarkMark({
+  bookmark,
+  width,
+  height,
+  page,
+  onDelete,
+}: {
+  bookmark: BookmarkRecord
+  width: number
+  height: number
+  page: number
+  onDelete: () => void
+}): ReactElement {
+  const [menu, setMenu] = useState(false)
+  const left = Math.max(2, Math.round(bookmark.left * width) - 6)
+  const top = Math.round(bookmark.top * height)
+  const barHeight = Math.max(12, Math.round((bookmark.bottom - bookmark.top) * height))
+
+  // 点别处收起删除按钮：色条不是常驻菜单。
+  useEffect(() => {
+    if (!menu) return
+    const onDown = (event: MouseEvent): void => {
+      const target = event.target as HTMLElement | null
+      if (target !== null && target.closest('.study-bookmark-bar, .study-bookmark-del') !== null) return
+      setMenu(false)
+    }
+    window.addEventListener('mousedown', onDown)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+    }
+  }, [menu])
+
+  return (
+    <>
+      <button
+        type="button"
+        className="study-bookmark-bar"
+        style={{left: `${String(left)}px`, top: `${String(top)}px`, height: `${String(barHeight)}px`}}
+        title={`书签 · p${String(page)}${bookmark.text === '' ? '' : ` · ${bookmark.text}`}（点一下可以删）`}
+        aria-label="书签：点一下可以删"
+        onClick={() => setMenu(current => !current)}
+      />
+      {menu ? (
+        <button
+          type="button"
+          className="study-bookmark-del"
+          style={{
+            left: `${String(Math.max(4, Math.min(width - 96, left + 12)))}px`,
+            top: `${String(Math.max(2, Math.min(height - 30, top)))}px`,
+          }}
+          onClick={() => {
+            setMenu(false)
+            onDelete()
+          }}
+        >
+          删除书签
+        </button>
+      ) : null}
+    </>
+  )
+}
+
 export function PdfPage({
   mid,
   page,
@@ -165,6 +233,8 @@ export function PdfPage({
   marks,
   tint,
   showTint,
+  bookmark,
+  onDeleteBookmark,
   onMount,
 }: {
   mid: string
@@ -179,6 +249,9 @@ export function PdfPage({
   tint: string
   /** Whether the tint overlay is painted on the page. */
   showTint: boolean
+  /** The unit's bookmark when it lands on this page. */
+  bookmark: BookmarkRecord | null
+  onDeleteBookmark: () => void
   onMount: (page: number, element: HTMLDivElement | null) => void
 }): ReactElement {
   const boxRef = useRef<HTMLDivElement | null>(null)
@@ -332,6 +405,9 @@ export function PdfPage({
             }}
           />
         ) : null,
+      )}
+      {bookmark === null ? null : (
+        <BookmarkMark bookmark={bookmark} width={width} height={height} page={page} onDelete={onDeleteBookmark} />
       )}
       {/* Transparent, selectable text over the bitmap. Kept out of the
           accessibility tree: the canvas already names the page. */}

@@ -6,6 +6,11 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { upsertConcept } from '../src/core/concepts.ts'
+import { LibraryPaths } from '../src/core/paths.ts'
 import { normalizeSettings } from '../src/core/settings.ts'
 import { judgeQuizAnswer } from '../src/host/generation/chat.ts'
 import { extractConcepts } from '../src/host/generation/concepts.ts'
@@ -147,6 +152,69 @@ test('writing one more question carries no budget of its own', async () => {
     { material: 'm', unit: 'u', count: 1 },
   )
   assert.deepEqual(seen.map(request => request.maxTokens), [undefined], 'writing leaves the budget to the model')
+})
+
+test('an incremental question carries only the pages its points sit on', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'study-quiz-focus-'))
+  try {
+    const paths = new LibraryPaths(root)
+    await upsertConcept(paths, {
+      id: 'dp/alpha',
+      name: '甲',
+      occurrences: [{ material: 'm', unit: 'u', page: 12, role: 'definition' }],
+    })
+    const pages = new Map([
+      [3, '第三页：与这道题无关的长推导。'],
+      [12, '第十二页：甲成立的条件与适用范围。'],
+    ])
+    const whole = '[p3]\n第三页：与这道题无关的长推导。\n\n[p12]\n第十二页：甲成立的条件与适用范围。'
+    const seen: TextRequest[] = []
+    const service = {
+      textReady: async () => true,
+      paths,
+      requireSettings: async () => normalizeSettings({ text: { kind: 'dsh' } }),
+      deps: {
+        textProvider: () => ({
+          name: 'fake',
+          complete: async (request: TextRequest) => {
+            seen.push(request)
+            return {
+              text: '{"items":[{"type":"recall","question":"甲在什么条件下成立？","concepts":["dp/alpha"],"rubric":["条件"]}]}',
+              usage: {},
+            }
+          },
+        }),
+        usage: { record: async () => ({}) },
+        service: {
+          unit: async () => ({
+            unit: { uid: 'u', title: '一节', pageStart: 3, pageEnd: 12, concepts: ['dp/alpha'] },
+            material: { title: '书' },
+            notes: null,
+          }),
+          unitMaterial: async () => ({
+            text: whole,
+            node: { title: '一节', pageStart: 3, pageEnd: 12 },
+            material: { title: '书' },
+            concepts: ['dp/alpha'],
+            truncated: false,
+          }),
+          readPages: async (_material: string, from: number) => ({
+            pages: pages.has(from) ? [{ page: from, text: pages.get(from) ?? '' }] : [],
+            truncated: false,
+          }),
+        },
+      },
+    } as unknown as GenerationService
+
+    await moreQuizItems(service, { material: 'm', unit: 'u', count: 1, focus: ['dp/alpha'] })
+    assert.match(seen[0]?.user ?? '', /\[p12\]/, '只带涉及知识点所在的那一页')
+    assert.doesNotMatch(seen[0]?.user ?? '', /第三页/, '整节的其它页不再每题重发')
+
+    await moreQuizItems(service, { material: 'm', unit: 'u', count: 5 })
+    assert.match(seen[1]?.user ?? '', /第三页/, '不指定知识点时仍用整节原文')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 test('the DSH engine hands over each text delta', async () => {

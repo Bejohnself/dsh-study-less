@@ -57,6 +57,10 @@ export function UnitReader(props: UnitReaderProps): ReactElement {
     startSpriteDrag,
     openGuide,
     openAsk,
+    bookmark,
+    addBookmark,
+    deleteBookmark,
+    jumpToBookmark,
     pages,
     page,
     blocks,
@@ -151,6 +155,16 @@ export function UnitReader(props: UnitReaderProps): ReactElement {
             <button type="button" className="study-floatbar-btn" onClick={() => setTocOpen(true)}>
               目录
             </button>
+            {bookmark === null ? null : (
+              <button
+                type="button"
+                className="study-floatbar-btn"
+                onClick={jumpToBookmark}
+                title={`跳回书签 · p${String(bookmark.page)}`}
+              >
+                跳至书签
+              </button>
+            )}
             <button type="button" className="study-floatbar-btn" onClick={() => onOpenQuiz?.(unit.unit)}>
               过关测试
             </button>
@@ -208,6 +222,16 @@ export function UnitReader(props: UnitReaderProps): ReactElement {
             <button type="button" className="study-ghost" onClick={toggleFull}>
               {full ? '退出全屏' : '全屏'}
             </button>
+            {bookmark === null ? null : (
+              <button
+                type="button"
+                className="study-ghost"
+                onClick={jumpToBookmark}
+                title={`跳回书签 · p${String(bookmark.page)}${bookmark.text === '' ? '' : ` · ${bookmark.text}`}`}
+              >
+                跳至书签
+              </button>
+            )}
             <button type="button" className="study-ghost" onClick={() => setTocOpen(true)}>
               目录
             </button>
@@ -263,6 +287,8 @@ export function UnitReader(props: UnitReaderProps): ReactElement {
                   marks={marksOf(pageNumber)}
                   tint={tint}
                   showTint={showTint}
+                  bookmark={bookmark !== null && bookmark.page === pageNumber ? bookmark : null}
+                  onDeleteBookmark={deleteBookmark}
                   onMount={registerPage}
                 />
               ))}
@@ -282,6 +308,7 @@ export function UnitReader(props: UnitReaderProps): ReactElement {
           actions={quickActions}
           onAsk={() => openAsk(selection.text, selection.page ?? undefined)}
           onAction={action => openAsk(selection.text, selection.page ?? undefined, action)}
+          onBookmark={addBookmark}
         />
       )}
 

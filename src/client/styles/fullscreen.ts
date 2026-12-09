@@ -130,6 +130,34 @@ export const FULLSCREEN_CSS = `/* ---------- fullscreen reading + resizable spli
   to { opacity: 1; }
 }
 
+/* 书签：被选文字左边的一条暖赭色条；点开才露出删除，不常驻。 */
+[data-dsh-study] .study-bookmark-bar {
+  position: absolute;
+  z-index: 3;
+  width: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: var(--s-bookmark);
+  opacity: .78;
+  cursor: pointer;
+  animation: study-mark-in 220ms ease-out;
+}
+[data-dsh-study] .study-bookmark-bar:hover { opacity: 1; }
+[data-dsh-study] .study-bookmark-del {
+  position: absolute;
+  z-index: 3;
+  padding: 3px 8px;
+  border-radius: 3px;
+  border: 1px solid var(--s-border-strong);
+  background: var(--s-surface);
+  color: var(--s-danger);
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: var(--s-shadow-md);
+}
+[data-dsh-study] .study-bookmark-del:hover { background: var(--s-danger-soft); }
+
 /* Selectable text over the bitmap. The runs are transparent; the browser paints
    the selection and owns Ctrl+C, double-click and Shift+arrows. */
 [data-dsh-study] .study-text {

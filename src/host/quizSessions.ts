@@ -3,9 +3,10 @@
  *
  * One question on screen at a time, covering up to three of the section's open
  * knowledge points, closest to its threshold first. The next question is written
- * as part of the answer request, so there is no group, no question cap and no
- * bank to run out of. A run closes when every point is at its threshold, when
- * the reader stops, or when the next question cannot be written.
+ * right after the grade lands (and handed over by `next`), so the reader's wait
+ * for it happens while he is still reading the feedback. A run closes when every
+ * point is at its threshold, when the reader stops, or when the next question
+ * cannot be written.
  *
  * Storage and views live in `quizSessionBase` and `quizSessionViews`.
  */
@@ -292,7 +293,10 @@ export class QuizSessionService extends QuizSessionBase {
     // is done only when the ledger says every point reached its threshold.
     const passed = session.review === true ? correct : points.length > 0 && points.every(point => point.atTarget)
     if (passed) await this.close(session, 'completed')
-    else await this.save(session)
+    else {
+      await this.save(session)
+      if (await this.prefetchEnabled()) this.prefetch(session, points, item.question)
+    }
 
     return {
       session: sessionMetaOf(session, points),
@@ -303,13 +307,49 @@ export class QuizSessionService extends QuizSessionBase {
   }
 
   /**
+   * Whether to write the next question before it is asked for.
+   *
+   * A preference, not a policy: writing ahead saves the reader a wait but spends
+   * a call on a question a reader who stops never asks for. A settings read that
+   * fails does not block the grade — it just skips the writing ahead.
+   */
+  private async prefetchEnabled(): Promise<boolean> {
+    try {
+      return (await this.service.preferences()).prefetchQuiz
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * Write the next question while the reader is still reading this feedback.
+   *
+   * Not a guess: the ledger is already updated, so this asks for exactly what
+   * `next` would ask for, only earlier. Failures are swallowed — nobody is
+   * waiting on this call, and `next` writes a fresh question if it did not land.
+   */
+  private prefetch(session: QuizSession, points: readonly QuizPointView[], asked: string): void {
+    const focus = session.review === true ? points.slice(0, 1) : nextFocus(points)
+    if (focus.length === 0) return
+    const ids = focus.map(point => point.id)
+    this.rememberAhead(
+      session.id,
+      ids,
+      questionFor(this.engine, session.scope, ids, {
+        avoid: asked,
+        difficulty: nextDifficulty(focus),
+      }).catch(() => null),
+    )
+  }
+
+  /**
    * Write the next question of an active run.
    *
    * Separate from `answer` on purpose: the reader sees the grade first, then
-   * waits on this call with its own progress. Calling it when a question is
-   * already waiting just returns that question, so a double click is harmless.
-   * A failed generation leaves the run active with no question, so the button
-   * can be pressed again instead of ending the run.
+   * asks for the question, which is usually the one already written ahead. A
+   * question written for a focus the run has since left is thrown away and
+   * written again here. Calling this when a question is already waiting just
+   * returns that question, so a double click is harmless.
    */
   async next(sessionId: string): Promise<QuizSessionView> {
     const session = await this.load(sessionId)
@@ -319,15 +359,13 @@ export class QuizSessionService extends QuizSessionBase {
     const focus = session.review === true ? points.slice(0, 1) : nextFocus(points)
     const primary = focus[0]
     if (primary === undefined) throw new StudyError('invalid', '这一节没有未到档的知识点，但也没全到档')
-    const generated = await questionFor(
-      this.engine,
-      session.scope,
-      focus.map(point => point.id),
-      {
+    const ids = focus.map(point => point.id)
+    const generated =
+      (await this.aheadOf(session.id, ids)) ??
+      (await questionFor(this.engine, session.scope, ids, {
         ...(session.last?.question === undefined ? {} : { avoid: session.last.question }),
         difficulty: nextDifficulty(focus),
-      },
-    )
+      }))
     session.current = generated.item
     if (generated.usage === undefined) delete session.currentUsage
     else session.currentUsage = generated.usage

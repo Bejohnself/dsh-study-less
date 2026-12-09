@@ -23,8 +23,12 @@ const sectionConcepts = new Map<string, string[]>()
 /** The desk's test clock: mutable so a test can advance it a day. */
 let clockToday = localDate()
 
+/** Whether the settings ask for the next question to be written ahead. */
+let prefetchQuiz = true
+
 const service = {
   today: () => clockToday,
+  preferences: async () => ({ targetRetention: 0.9, maxIntervalDays: 365, prefetchQuiz }),
   hasNotes: async () => true,
   concepts: async () => [],
   writeConcepts: async () => undefined,
@@ -153,6 +157,7 @@ const paths = new LibraryPaths(root)
  */
 beforeEach(async () => {
   clockToday = localDate()
+  prefetchQuiz = true
   await rm(paths.knowledgeFile, { force: true })
   await rm(paths.quizSessionsDir, { recursive: true, force: true })
   await rm(paths.plansDir, { recursive: true, force: true })
@@ -181,7 +186,7 @@ test('without a model the page says so instead of pretending to run', async () =
   await assert.rejects(() => sessions.start({ material: 'm0', unit: 'u0' }), /还没有可用的模型/)
 })
 
-test('判分与出题分开：answer 只给反馈，next 才写下一道', async () => {
+test('判分与出题分开：answer 只给反馈，下一题在读者读反馈时已经写好', async () => {
   await seedGoal('m1:u1', ['dp/basics'])
   const { engine, generated } = engineOf({ question: choiceQuestion })
   const sessions = new QuizSessionService(paths, service, engine)
@@ -192,11 +197,12 @@ test('判分与出题分开：answer 只给反馈，next 才写下一道', async
   const answered = await sessions.answer(started.session.id, started.item!.id, 0)
   assert.equal(answered.summary, undefined)
   assert.equal(answered.points[0]?.atTarget, false, '一题不能直接过档')
-  assert.equal(generated.length, 1, '判分这一下没有再调模型出题')
+  await sessions.settled(started.session.id)
+  assert.equal(generated.length, 2, '判分返回后，下一题已经在后台写好')
 
   const next = await sessions.next(started.session.id)
-  assert.notEqual(next.item, undefined, 'next 单独出下一道')
-  assert.equal(generated.length, 2)
+  assert.notEqual(next.item, undefined, 'next 只把写好的那道题取出来')
+  assert.equal(generated.length, 2, '取用不再调模型')
 
   let view = next
   while (view.session.status === 'active') {
@@ -407,6 +413,48 @@ test('答错后仍在同一节继续出题，不会被题库卡住', async () =>
   await deletePlan(paths, 'p-active').catch(() => undefined)
 })
 
+test('关掉预写：判分后不写，点「下一题」才写', async () => {
+  prefetchQuiz = false
+  await seedGoal('m30:u30', ['dp/ondemand'])
+  const { engine, generated } = engineOf({ question: choiceQuestion })
+  const sessions = new QuizSessionService(paths, service, engine)
+  const started = await sessions.start({ material: 'm30', unit: 'u30' })
+  const answered = await sessions.answer(started.session.id, started.item!.id, 0)
+  assert.equal(answered.feedback.correct, true)
+  await sessions.settled(started.session.id)
+  assert.equal(generated.length, 1, '关掉后判分不顺手出题')
+  const next = await sessions.next(started.session.id)
+  assert.notEqual(next.item, undefined)
+  assert.equal(generated.length, 2, '点了才写')
+  await deletePlan(paths, 'p-active').catch(() => undefined)
+})
+
+test('写好的那道题不对当前的焦点了，就丢掉重写', async () => {
+  await seedGoal('m29:u29', ['dp/a', 'dp/b', 'dp/c', 'dp/d'])
+  const { engine, generated, focuses } = engineOf({ question: writtenQuestion, verdicts: ['pass'] })
+  const sessions = new QuizSessionService(paths, service, engine)
+  const started = await sessions.start({ material: 'm29', unit: 'u29' })
+  assert.deepEqual(focuses[0], ['dp/a', 'dp/b', 'dp/c'], '先推离阈值最近的那三个')
+  await sessions.answer(started.session.id, started.item!.id, '三者一起答')
+  await sessions.settled(started.session.id)
+  assert.deepEqual(focuses[1], ['dp/a', 'dp/b', 'dp/c'], '预写用的是判分后的同一组焦点')
+
+  // 另一个标签页在这段时间把 dp/c 练到档：写好的那道题不再对得上当前的焦点。
+  const knowledge = await readKnowledge(paths)
+  const passed = knowledge.concepts['dp/c']
+  assert.notEqual(passed, undefined)
+  await writeKnowledge(paths, {
+    ...knowledge,
+    concepts: {...knowledge.concepts, 'dp/c': {...passed!, mastery: 1, peak: 1}},
+  })
+
+  const next = await sessions.next(started.session.id)
+  assert.deepEqual(focuses[2], ['dp/a', 'dp/b', 'dp/d'], '焦点换了，现场重写一道')
+  assert.equal(generated.length, 3, '写好的那道直接丢掉，不进题库')
+  assert.equal(next.item?.concepts.includes('dp/d'), true)
+  await deletePlan(paths, 'p-active').catch(() => undefined)
+})
+
 test('出题失败时不结束这次练习，按钮可以再点一次', async () => {
   await seedGoal('m4:u4', ['dp/fail'])
   const { engine } = engineOf({ question: choiceQuestion, failAt: 2 })
@@ -414,6 +462,8 @@ test('出题失败时不结束这次练习，按钮可以再点一次', async ()
   const started = await sessions.start({ material: 'm4', unit: 'u4' })
   const answered = await sessions.answer(started.session.id, started.item!.id, 1)
   assert.equal(answered.session.status, 'active')
+  // The failure belonged to the question being written ahead; the grade stands.
+  await sessions.settled(started.session.id)
   await assert.rejects(() => sessions.next(started.session.id), /出题失败：模型超时/)
   const stillOpen = await sessions.get(started.session.id)
   assert.equal(stillOpen.session.status, 'active', '答过的已入账，练习没被结束')

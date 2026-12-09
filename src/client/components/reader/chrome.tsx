@@ -7,6 +7,7 @@ import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import type {ReactElement} from 'react'
 import type {BlockRecord, QuickAction, SelectionContext} from '../../../core/types.ts'
 import type {PlanDetailView} from '../../../core/views.ts'
+import type {SelectionState} from './useSelection.ts'
 
 import {api, errorText, streamPost} from '../../api.ts'
 
@@ -457,11 +458,13 @@ export function SelectionBar({
   actions,
   onAsk,
   onAction,
+  onBookmark,
 }: {
-  selection: { text: string; x: number; y: number; below: boolean; page: number | null }
+  selection: SelectionState
   actions: readonly QuickAction[]
   onAsk: () => void
   onAction: (action: QuickAction) => void
+  onBookmark: () => void
 }): ReactElement {
   const boxRef = useRef<HTMLDivElement | null>(null)
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
@@ -508,6 +511,15 @@ export function SelectionBar({
         onClick={onAsk}
       >
         问一问
+      </button>
+      <button
+        type="button"
+        className="study-select-ask"
+        onMouseDown={event => event.preventDefault()}
+        title="把书签放这儿（一节一个，再放会顶掉旧的）"
+        onClick={onBookmark}
+      >
+        放书签
       </button>
     </div>
   )

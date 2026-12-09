@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { assertSegment, unitKey } from '../../core/ids.ts'
+import { normalizeBookmark, readBookmark, writeBookmark } from '../../core/bookmarks.ts'
 import { deleteInsight, insightCard, listInsights, readInsight, writeInsight } from '../../core/insights.ts'
 import { contextPages, isLeafUnit, listManifests, readManifest, structureNodeOf, writeManifest } from '../../core/library.ts'
 import { writeConcept } from '../../core/concepts.ts'
@@ -17,7 +18,7 @@ import { dueUnits, emptyProgress, markLearned, readProgress, unmarkLearned } fro
 import { listConcepts } from '../../core/concepts.ts'
 import { ensureDir, readJson, updateJson, writeJsonAtomic } from '../../core/store.ts'
 import { addDays } from '../../core/time.ts'
-import type { BlockFile, BlockInput, BlockRecord, PageLayoutFile, ParagraphRecord, MaterialManifest, ProgressFile, QuizBank, SelectionContext, StructureNode, UnitMetaFile } from '../../core/types.ts'
+import type { BlockFile, BlockInput, BlockRecord, BookmarkRecord, PageLayoutFile, ParagraphRecord, MaterialManifest, ProgressFile, QuizBank, SelectionContext, StructureNode, UnitMetaFile } from '../../core/types.ts'
 import { type CompleteOptions, type CompleteResult, type MaterialCard, type MaterialStateView, type TocRow, type UnitView } from '../../core/views.ts'
 import { extractLayouts } from '../pdf.ts'
 import { importMaterial, titleFromName, type ImportRequest, type ImportResult } from '../import.ts'
@@ -73,12 +74,13 @@ export async function pdfAvailable(svc: StudyService, materialId: string): Promi
 }
 
 export async function unit(svc: StudyService, materialId: string, unitId: string): Promise<UnitView> {
-  const [manifest, progress, notes] = await Promise.all([
-    svc.manifest(materialId),
+  const manifest = await svc.manifest(materialId)
+  const node = structureNodeOf(manifest, unitId)
+  const [progress, notes, bookmark] = await Promise.all([
     readProgress(svc.paths),
     svc.readNotes(materialId, unitId),
+    readBookmark(svc.paths, materialId, unitId),
   ])
-  const node = structureNodeOf(manifest, unitId)
   const row = rowOf(materialId, node, manifest, progress, false)
   const original = await svc.readPages(materialId, node.pageStart, node.pageEnd)
   const meta = await readJson<UnitMetaFile | null>(svc.paths.unitMetaFile(materialId, unitId), null)
@@ -97,12 +99,28 @@ export async function unit(svc: StudyService, materialId: string, unitId: string
     original: original.pages,
     truncated: original.truncated,
     quiz,
+    bookmark: normalizeBookmark(bookmark, node),
     extras: extrasOf(materialId, unitId, meta),
     insights,
     // A page-based blocks file from an older version is not readable by the
     // paragraph rail: treat it as "not generated" so the rail offers a rebuild.
     blocks: blocks !== null && blocks.version === 2 ? blocks.blocks : null,
   }
+}
+
+/** Set or clear one unit's bookmark; the page must sit inside the unit. */
+export async function setBookmark(
+  svc: StudyService,
+  materialId: string,
+  unitId: string,
+  input: unknown,
+): Promise<BookmarkRecord | null> {
+  const manifest = await svc.manifest(materialId)
+  const node = structureNodeOf(manifest, unitId)
+  if (input === null) return writeBookmark(svc.paths, materialId, unitId, null)
+  const bookmark = normalizeBookmark(input, node)
+  if (bookmark === null) throw new StudyError('invalid', '书签位置不在这一节里')
+  return writeBookmark(svc.paths, materialId, unitId, bookmark)
 }
 
 export async function unitMaterial(svc: StudyService, materialId: string, unitId: string, maxChars = 12_000, context?: { mode: SelectionContext; page?: number }): Promise<UnitMaterial> {

@@ -67,6 +67,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
   const [targetRetention, setTargetRetention] = useState('0.9')
   const [maxIntervalDays, setMaxIntervalDays] = useState('365')
   const [autoQuiz, setAutoQuiz] = useState(true)
+  const [prefetchQuiz, setPrefetchQuiz] = useState(true)
   const [priceCurrency, setPriceCurrency] = useState<'USD' | 'CNY'>('USD')
   const [inputPrice, setInputPrice] = useState('0')
   const [cacheInputPrice, setCacheInputPrice] = useState('0')
@@ -108,6 +109,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
         setTargetRetention(String(value.study.targetRetention))
         setMaxIntervalDays(String(value.study.maxIntervalDays))
         setAutoQuiz(value.study.autoQuiz)
+        setPrefetchQuiz(value.study.prefetchQuiz ?? true)
         setPriceCurrency(value.study.pricing?.currency === 'CNY' ? 'CNY' : 'USD')
         setInputPrice(String(value.study.pricing?.inputPerMillion ?? 0))
         setCacheInputPrice(String(value.study.pricing?.cacheInputPerMillion ?? 0))
@@ -179,6 +181,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
         targetRetention: Number(targetRetention),
         maxIntervalDays: Number(maxIntervalDays),
         autoQuiz,
+        prefetchQuiz,
         askContext,
         contextChars: Number(contextChars) || 8000,
         quickActions: actions,
@@ -504,7 +507,14 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
               <input type="checkbox" checked={autoQuiz} onChange={event => setAutoQuiz(event.target.checked)} />
               生成导读后自动出题
             </label>
+            <label className="study-inline-check">
+              <input type="checkbox" checked={prefetchQuiz} onChange={event => setPrefetchQuiz(event.target.checked)} />
+              判完后台自动写下一题
+            </label>
           </div>
+          <p className="study-muted">
+            温馨提示：打开后，判分返回后自动出题，衔接更好，但若你没点「下一题」，该题的token会浪费（结案除外）；关闭时，点「下一题」才写，但不会有额外token消耗。
+          </p>
         </section>
 
         <section className="study-settings-section">

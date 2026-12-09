@@ -10,6 +10,7 @@ import type {
   AttemptMove,
   AttemptRecord,
   BlockRecord,
+  BookmarkRecord,
   BookChapterMeta,
   BookRecord,
   CapabilitySettings,
@@ -112,6 +113,8 @@ export interface UnitView {
   truncated: boolean
   /** Quiz bank, when one has been generated. */
   quiz: QuizBank | null
+  /** The unit's bookmark, if any; one per unit, newer replaces older. */
+  bookmark: BookmarkRecord | null
   /** Media extras generated for this unit. */
   extras: ExtraAsset[]
   /** Insights distilled from this unit. */

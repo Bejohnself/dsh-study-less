@@ -227,6 +227,23 @@ try {
   const unit = await call(`/unit?mid=${mid}&uid=${uid}`)
   console.log('unit read:', unit.status, 'notes', unit.body.value.notes?.length, 'quiz', unit.body.value.quiz?.items?.length, 'insights', unit.body.value.insights?.length)
 
+  // A bookmark is saved next to the material, one per unit, and rides on /unit.
+  const bookmark = await postJson('/bookmark', {
+    mid,
+    uid,
+    bookmark: { page, top: 0.1, bottom: 0.2, left: 0.12, text: '检查' },
+  })
+  if (bookmark.status !== 200 || bookmark.body.value?.page !== page) {
+    throw new Error('bookmark write failed: ' + JSON.stringify(bookmark.body))
+  }
+  const bookmarked = await call(`/unit?mid=${mid}&uid=${uid}`)
+  if (bookmarked.body.value?.bookmark?.top !== 0.1) throw new Error('bookmark missing from the unit view')
+  const bookmarkCleared = await postJson('/bookmark', { mid, uid, bookmark: null })
+  if (bookmarkCleared.body.value !== null) throw new Error('bookmark clear failed')
+  const bookmarkBad = await postJson('/bookmark', { mid, uid, bookmark: { page: 0, top: 0.1, bottom: 0.2, left: 0.1 } })
+  if (bookmarkBad.status === 200) throw new Error('bookmark accepted a page outside the unit')
+  console.log('bookmark:', bookmark.status, bookmarkCleared.status)
+
   // The plan page fills one section's knowledge points through this route.
   await service.writeConcepts(mid, uid, [{ id: 'test/concept', name: '测试概念' }])
   const planConcepts = await postJson('/plan/concepts', { pid: planId, target: `${mid}:${uid}` })

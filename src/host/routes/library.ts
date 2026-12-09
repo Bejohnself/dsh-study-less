@@ -69,6 +69,13 @@ export async function postLibrary(ctx: RouteContext, body: Record<string, unknow
     })
     return
   }
+  if (path === '/bookmark') {
+    send(res, 200, {
+      ok: true,
+      value: await service.setBookmark(requiredString(body, 'mid'), requiredString(body, 'uid'), body.bookmark),
+    })
+    return
+  }
   if (path === '/import') {
     const filePath = requiredString(body, 'path')
     const type = body.type

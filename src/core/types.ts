@@ -157,6 +157,19 @@ export interface ProgressFile {
   updatedAt: string
 }
 
+/** One bookmark of one unit (`materials/<mid>/bookmarks.json`). */
+export interface BookmarkRecord {
+  /** Page the bookmark sits on, inside the unit's range. */
+  page: number
+  /** Vertical span in 0..1 page units; `bottom > top`. */
+  top: number
+  bottom: number
+  /** Left edge of the passage in 0..1 page units, for the margin bar. */
+  left: number
+  /** The selected words, kept for the bar's tooltip. */
+  text: string
+}
+
 /** Where a concept shows up in the library. */
 export interface ConceptOccurrence {
   material: string
@@ -275,6 +288,12 @@ export interface StudyPreferences {
   /** Soft cap for new units per day; 0 means no cap. */
   dailyNewUnits: number
   autoQuiz: boolean
+  /**
+   * Write the next question right after grading, while the reader is still
+   * reading the feedback. Off writes it when 「下一题」 is pressed: slower, and it
+   * never spends a call on a question nobody asks for.
+   */
+  prefetchQuiz: boolean
   autoInsight: boolean
   verifyNotes: boolean
   /** Whether the desk shell shows the 笔记（实验）top-level entry. */

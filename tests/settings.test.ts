@@ -102,6 +102,14 @@ test('a later study patch replaces the action list', () => {
   assert.deepEqual(cleared.study.quickActions, [])
 })
 
+test('the next question is written ahead unless the reader turns it off', () => {
+  assert.equal(normalizeSettings({}).study.prefetchQuiz, true, 'an older document keeps the writing ahead')
+  assert.equal(normalizeSettings({ study: { prefetchQuiz: false } }).study.prefetchQuiz, false)
+  assert.equal(normalizeSettings({ study: { prefetchQuiz: 'no' } }).study.prefetchQuiz, true, 'junk falls back to the default')
+  assert.equal(patchSettings(defaultSettings(), { study: { prefetchQuiz: false } }).study.prefetchQuiz, false)
+  assert.equal(settingsView(normalizeSettings({ study: { prefetchQuiz: false } })).study.prefetchQuiz, false)
+})
+
 test('the passage budget is clamped and defaults to 8000 characters', () => {
   assert.equal(normalizeSettings({}).study.contextChars, 8_000)
   assert.equal(normalizeSettings({ study: { contextChars: 10 } }).study.contextChars, 500)

@@ -9,7 +9,7 @@ import type {MascotMood} from '../../mascot.ts'
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {usePageJump} from './usePageJump.ts'
 import type {PointerEvent as ReactPointerEvent} from 'react'
-import type {ParagraphRecord, QuickAction, SelectionContext} from '../../../core/types.ts'
+import type {BookmarkRecord, ParagraphRecord, QuickAction, SelectionContext} from '../../../core/types.ts'
 import type {JobView, SettingsView, TocRow, UnitView} from '../../../core/views.ts'
 import {blockAtPage, blockForParagraph} from '../../../core/blocks.ts'
 import {paragraphAt} from '../../../core/layout.ts'
@@ -18,6 +18,7 @@ import {promptKindLabel} from '../../labels.ts'
 import {TINT_PREF, ZOOM_MAX, ZOOM_MIN, ZOOM_STEPS, tintOf, tintVisible} from './chrome.tsx'
 import {anchorAt, anchorDelta, readingLine, type PageBox, type ReadingAnchor} from './scrollAnchor.ts'
 import {usePaging} from './usePaging.ts'
+import {useSelection} from './useSelection.ts'
 
 /** Everything the reading screen receives from its page. */
 export interface UnitReaderProps {
@@ -61,8 +62,8 @@ export function useUnitReader(props: UnitReaderProps) {
   const [quickActions, setQuickActions] = useState<QuickAction[]>([])
   // What 「问一问」 brings along; each quick action carries its own mode.
   const [askContext, setAskContext] = useState<SelectionContext>('expand')
-  // The passage the reader dragged over, and where to put the "ask" button.
-  const [selection, setSelection] = useState<{ text: string; x: number; y: number; below: boolean; page: number | null } | null>(null)
+  // 每节至多一个书签：再放一个就顶掉旧的。
+  const [bookmark, setBookmark] = useState<BookmarkRecord | null>(null)
   const [activePage, setActivePage] = useState<number | null>(null)
   const [activeParaIndex, setActiveParaIndex] = useState<number | null>(null)
   const [full, setFull] = useState(false)
@@ -98,6 +99,8 @@ export function useUnitReader(props: UnitReaderProps) {
   const suppressClick = useRef(false)
 
   const columnRef = useRef<HTMLDivElement | null>(null)
+  // 划词与浮动菜单的定位；选区只在阅读面上活，不进账本。
+  const {selection, setSelection} = useSelection(columnRef)
   const pageElements = useRef(new Map<number, HTMLDivElement>())
   const layoutRef = useRef<ParagraphRecord[] | null>(null)
   const [columnWidth, setColumnWidth] = useState(0)
@@ -135,6 +138,7 @@ export function useUnitReader(props: UnitReaderProps) {
   const load = useCallback(async () => {
     const value = await api<UnitView>(`/unit?mid=${encodeURIComponent(mid)}&uid=${encodeURIComponent(uid)}`)
     setUnit(value)
+    setBookmark(value.bookmark ?? null)
     setActivePage(current => current ?? value.unit.pageStart)
     void loadLayout(value)
     return value
@@ -148,6 +152,7 @@ export function useUnitReader(props: UnitReaderProps) {
     setJob(null)
     setActivePage(null)
     setSelection(null)
+    setBookmark(null)
     pageElements.current.clear()
     load().catch(reason => {
       if (alive) setError(errorText(reason))
@@ -223,81 +228,6 @@ export function useUnitReader(props: UnitReaderProps) {
       window.removeEventListener('keydown', onKey)
     }
   }, [full, exitFull])
-
-  // Selecting text is the way in now: drag over the page, then ask about exactly
-  // that passage. The button is transient — scrolling or clicking away drops it.
-  useEffect(() => {
-    const onMouseUp = (event: MouseEvent): void => {
-      if (event.button !== 0) return
-      const target = event.target as HTMLElement | null
-      if (target !== null && target.closest('.study-select-bar') !== null) return
-      const column = columnRef.current
-      const active = window.getSelection()
-      if (column === null || active === null || active.isCollapsed || active.rangeCount === 0) {
-        setSelection(null)
-        return
-      }
-      const range = active.getRangeAt(0)
-      const node = range.commonAncestorContainer
-      const element = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement
-      if (element === null || !column.contains(element)) {
-        setSelection(null)
-        return
-      }
-      const text = active
-        .toString()
-        .replace(/[ \t]+\n/g, '\n')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim()
-      if (text.length === 0) {
-        setSelection(null)
-        return
-      }
-      const rects = range.getClientRects()
-      const rect = rects[rects.length - 1] ?? range.getBoundingClientRect()
-      if (rect.width === 0 && rect.height === 0) {
-        setSelection(null)
-        return
-      }
-      const startNode = range.startContainer
-      const startElement =
-        startNode.nodeType === Node.ELEMENT_NODE ? (startNode as Element) : startNode.parentElement
-      const pageElement = startElement?.closest('[data-page]')
-      const fromPage = pageElement instanceof HTMLElement ? Number(pageElement.dataset.page) : Number.NaN
-      const x = Math.min(window.innerWidth - 56, Math.max(56, rect.left + rect.width / 2))
-      const below = rect.top < 56
-      setSelection({
-        text,
-        x,
-        y: below ? rect.bottom + 10 : rect.top - 10,
-        below,
-        page: Number.isFinite(fromPage) ? fromPage : null,
-      })
-    }
-    const onScroll = (): void => setSelection(null)
-    const onMouseDown = (event: MouseEvent): void => {
-      const target = event.target as HTMLElement | null
-      if (target !== null && target.closest('.study-select-bar') !== null) return
-      setSelection(null)
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c')) {
-        setSelection(null)
-      }
-    }
-    window.addEventListener('mouseup', onMouseUp)
-    window.addEventListener('mousedown', onMouseDown)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', onScroll)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('mouseup', onMouseUp)
-      window.removeEventListener('mousedown', onMouseDown)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', onScroll)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [])
 
   /** 缩放前先记位置：页框宽度一变，原来的滚动偏移就指着别的字了。 */
   const zoomIn = useCallback(() => {
@@ -571,6 +501,69 @@ export function useUnitReader(props: UnitReaderProps) {
     setSelection(null)
   }
 
+  /** 把选区的位置存成这一节的书签；写进本地资料目录，新的一定顶掉旧的。 */
+  const addBookmark = useCallback((): void => {
+    const current = selection
+    if (current === null || current.anchor === null) return
+    const next: BookmarkRecord = {
+      page: current.anchor.page,
+      top: current.anchor.top,
+      bottom: current.anchor.bottom,
+      left: current.anchor.left,
+      text: current.text.replace(/\s+/gu, ' ').slice(0, 80),
+    }
+    setSelection(null)
+    void post<BookmarkRecord>('/bookmark', {mid, uid, bookmark: next})
+      .then(saved => {
+        setBookmark(saved)
+        setToast({ message: `书签放这儿了 · p${String(saved.page)}`, tone: 'ok' })
+      })
+      .catch(reason => {
+        setTrouble(true)
+        setToast({ message: errorText(reason), tone: 'error' })
+      })
+  }, [mid, selection, uid])
+
+  /** 删掉这一节的书签。 */
+  const deleteBookmark = useCallback((): void => {
+    if (bookmark === null) return
+    void post<BookmarkRecord | null>('/bookmark', {mid, uid, bookmark: null})
+      .then(() => {
+        setBookmark(null)
+        setToast({ message: '书签删了', tone: 'ok' })
+      })
+      .catch(reason => {
+        setTrouble(true)
+        setToast({ message: errorText(reason), tone: 'error' })
+      })
+  }, [bookmark, mid, uid])
+
+  /** 回到书签：按页内比例落，缩放和全屏都还认得。 */
+  const jumpToBookmark = useCallback((): void => {
+    if (bookmark === null) {
+      setToast({ message: '这一节还没放书签：先划一段字，再点「放书签」', tone: 'ok' })
+      return
+    }
+    const element = pageElements.current.get(bookmark.page)
+    if (element === undefined) {
+      setToast({ message: '书签那一页不在这一节了', tone: 'error' })
+      return
+    }
+    const scroller = full ? columnRef.current : columnRef.current?.closest('[data-dsh-study]')
+    if (!(scroller instanceof HTMLElement)) return
+    const rect = element.getBoundingClientRect()
+    scroller.scrollTo({
+      top:
+        scroller.scrollTop +
+        anchorDelta(
+          {page: bookmark.page, fraction: bookmark.top},
+          { page: bookmark.page, top: rect.top, height: rect.height },
+          readingLine(window.innerHeight),
+        ),
+      behavior: 'smooth',
+    })
+  }, [bookmark, full, setToast])
+
   useEffect(() => {
     let alive = true
     api<SettingsView>('/settings')
@@ -721,6 +714,10 @@ export function useUnitReader(props: UnitReaderProps) {
     startSpriteDrag,
     openGuide,
     openAsk,
+    bookmark,
+    addBookmark,
+    deleteBookmark,
+    jumpToBookmark,
     pages,
     page,
     previous,

@@ -6,6 +6,7 @@
  */
 import type { QuizBank, QuizItem } from '../../core/types.ts'
 import type { UsageCallView } from '../../core/views.ts'
+import { listConcepts } from '../../core/concepts.ts'
 import { type JobContext } from '../jobs.ts'
 import { quizPrompt } from '../generate/prompts.ts'
 import { textProviderFrom } from '../providers/index.ts'
@@ -70,6 +71,47 @@ export interface MoreQuizItemsInput {
   difficulty?: 1 | 2 | 3
 }
 
+/** What one incremental question may carry of the original text. */
+const FOCUS_SOURCE_CHARS = 12_000
+
+/**
+ * The original text one incremental question needs.
+ *
+ * A whole section is up to 24k characters, sent again for every single question
+ * while the run only covers up to three points. Those points' own pages are
+ * enough, and the section's pages stay the fallback — a point whose page is
+ * unknown, or one that spans the section, keeps the wide context.
+ */
+async function focusText(
+  svc: GenerationService,
+  input: MoreQuizItemsInput,
+  range: { pageStart: number; pageEnd: number },
+  whole: string,
+): Promise<string> {
+  const focus = input.focus ?? []
+  if (focus.length === 0) return whole
+  try {
+    const records = await listConcepts(svc.paths)
+    const pages = new Set<number>()
+    for (const id of focus) {
+      for (const occurrence of records.find(record => record.id === id)?.occurrences ?? []) {
+        if (occurrence.material !== input.material || occurrence.unit !== input.unit) continue
+        pages.add(Math.min(range.pageEnd, Math.max(range.pageStart, occurrence.page)))
+      }
+    }
+    const pieces: string[] = []
+    for (const page of [...pages].sort((left, right) => left - right)) {
+      const { pages: read } = await svc.deps.service.readPages(input.material, page, page)
+      const text = read[0]?.text.trim() ?? ''
+      if (text.length > 0) pieces.push(`[p${String(page)}]\n${text}`)
+    }
+    const joined = pieces.join('\n\n').slice(0, FOCUS_SOURCE_CHARS)
+    return joined.length === 0 || joined.length >= whole.length ? whole : joined
+  } catch {
+    return whole
+  }
+}
+
 /**
  * Write a few questions for the knowledge points a run is working on.
  *
@@ -93,7 +135,9 @@ export async function moreQuizItems(
     pageStart: node.pageStart,
     pageEnd: node.pageEnd,
     ...(unit.notes === null ? {} : { notes: unit.notes }),
-    source: material.text,
+    // A 导读 already carries the section in full; only a unit without one needs
+    // its pages read back for the points in focus.
+    source: (unit.notes ?? '').trim().length > 0 ? material.text : await focusText(svc, input, node, material.text),
     concepts: [...new Set([...(node.concepts ?? []), ...material.concepts])],
     count: input.count,
     ...(input.focus === undefined || input.focus.length === 0 ? {} : { focus: input.focus }),

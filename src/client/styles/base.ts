@@ -26,6 +26,8 @@ export const BASE_CSS = `[data-dsh-study] {
   --s-warning-soft: #f3ebd9;
   /* 星图的高掌握色：亮起来之后是金光，不是更黑。 */
   --s-sky-gold: #b98a2e;
+  /* 书签色条：纸上的暖赭，和墨字、宣纸底都合。 */
+  --s-bookmark: #a8763e;
   --s-danger: #a4402f;
   --s-danger-soft: #f4e4de;
   --s-code-bg: #23211b;
@@ -84,6 +86,7 @@ html[data-dsh-study-theme='dark'] [data-dsh-study] {
   --s-warning: #c9a45c;
   --s-warning-soft: #2a2317;
   --s-sky-gold: #f2c66a;
+  --s-bookmark: #d9a45c;
   --s-danger: #d0765f;
   --s-danger-soft: #2b1c18;
   --s-code-bg: #0f0e0b;

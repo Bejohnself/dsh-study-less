@@ -17,7 +17,7 @@ import {activePlan, goalLevelOf, listPlans} from '../core/plans.ts'
 import {DEFAULT_TARGET, ensureKnowledge, sectionPointStates, thresholdForLevel} from '../core/knowledge.ts'
 import {listConcepts} from '../core/concepts.ts'
 import {readJson, writeJsonAtomic} from '../core/store.ts'
-import type {MasteryLevel, PlanRecord, QuizEndReason, QuizSession, QuizSessionScope} from '../core/types.ts'
+import type {MasteryLevel, PlanRecord, QuizEndReason, QuizItem, QuizSession, QuizSessionScope, UsageAmount} from '../core/types.ts'
 import type {QuizBlockReason, QuizPointView, QuizSessionView} from '../core/views.ts'
 
 import {feedbackOfEntry, itemView, sessionMetaOf, summaryOf as summaryOfSession} from './quizSessionViews.ts'
@@ -30,6 +30,23 @@ export type { QuizEngine }
 const ACTIVE_TTL_MS = 30 * 24 * 60 * 60 * 1000
 /** Finished sessions stay readable for this long. */
 const HISTORY_TTL_MS = 90 * 24 * 60 * 60 * 1000
+/** A question written ahead is thrown away after this long (the run was left). */
+const AHEAD_TTL_MS = 15 * 60 * 1000
+
+/**
+ * One question written while the reader is still reading the last feedback.
+ *
+ * Twice the reader waits today: for the grade, then for the next question to be
+ * written. The second wait is dead time — the ledger is already updated when the
+ * grade comes back, so the next question can be written during it. This is not a
+ * guess and not a bank: one item, one run, memory only.
+ */
+interface AheadQuestion {
+  /** The points it was written for; a run whose focus moved on cannot use it. */
+  focus: string[]
+  at: number
+  task: Promise<{ item: QuizItem; usage?: UsageAmount } | null>
+}
 
 /** Why a section cannot be practiced, said the way the page needs it. */
 export function blockMessage(reason: QuizBlockReason): string {
@@ -58,6 +75,8 @@ export class QuizSessionBase {
   protected readonly service: StudyService
   protected readonly engine?: QuizEngine
   protected recovered = false
+  /** The question written ahead of each active run; see `AheadQuestion`. */
+  protected readonly ahead = new Map<string, AheadQuestion>()
 
   constructor(paths: LibraryPaths, service: StudyService, engine?: QuizEngine) {
     this.paths = paths
@@ -192,6 +211,7 @@ export class QuizSessionBase {
 
   protected async close(session: QuizSession, reason: QuizEndReason, note?: string): Promise<void> {
     if (session.status !== 'active') return
+    this.ahead.delete(session.id)
     const at = new Date().toISOString()
     session.status = 'done'
     session.current = undefined
@@ -210,6 +230,39 @@ export class QuizSessionBase {
 
   protected async save(session: QuizSession): Promise<void> {
     await writeJsonAtomic(this.paths.quizSessionFile(session.id), session)
+  }
+
+  // ── 预写下一题（只在内存，不落盘） ──
+
+  /** Keep one question written ahead of a run, dropping ones nobody came back for. */
+  protected rememberAhead(sessionId: string, focus: string[], task: AheadQuestion['task']): void {
+    const now = Date.now()
+    for (const [id, entry] of this.ahead) if (now - entry.at > AHEAD_TTL_MS) this.ahead.delete(id)
+    this.ahead.set(sessionId, { focus, at: now, task })
+  }
+
+  /**
+   * Take the question written ahead for this run, when it still fits.
+   *
+   * A focus that moved on (an appeal, a second tab) is not an error: the item
+   * was written for points the run has left, so it is dropped and the caller
+   * writes a fresh one. The entry is taken, never read twice, so one run cannot
+   * be handed the same question twice.
+   */
+  protected async aheadOf(
+    sessionId: string,
+    focus: readonly string[],
+  ): Promise<{ item: QuizItem; usage?: UsageAmount } | undefined> {
+    const entry = this.ahead.get(sessionId)
+    if (entry === undefined) return undefined
+    this.ahead.delete(sessionId)
+    if (entry.focus.join(',') !== focus.join(',')) return undefined
+    return (await entry.task) ?? undefined
+  }
+
+  /** Wait for the question being written ahead; tests use it to stay deterministic. */
+  async settled(sessionId: string): Promise<void> {
+    await this.ahead.get(sessionId)?.task
   }
 
   /** All session files, without parsing them. */

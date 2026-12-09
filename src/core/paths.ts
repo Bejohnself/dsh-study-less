@@ -133,6 +133,11 @@ export class LibraryPaths {
     return join(this.layoutDir(materialId), `p${String(page).padStart(4, '0')}.json`)
   }
 
+  /** Reading bookmarks of one material, keyed by unit id (one per unit). */
+  bookmarksFile(materialId: string): string {
+    return join(this.materialDir(materialId), 'bookmarks.json')
+  }
+
   /** Semantic blocks and guiding cards of one unit (reading surface only). */
   blocksFile(materialId: string, unitId: string): string {
     return join(this.unitDir(materialId, unitId), 'blocks.json')

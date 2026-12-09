@@ -28,7 +28,7 @@
 
 | 板块 | 界面入口 | Host 端点 | 主要规则/服务 | 落盘 |
 |---|---|---|---|---|
-| **书架** | `pages/library.tsx`、`components/reader.tsx`、`components/cover.tsx` | `/library` `/material` `/unit` `/layout` `/pdf` `/import*` `/unit/complete` | `service` 资料段 + `import.ts` + `structure.ts` + `pdf.ts` + `core/layout` | `materials/<mid>/**`、`progress.json` |
+| **书架** | `pages/library.tsx`、`components/reader.tsx`、`components/cover.tsx` | `/library` `/material` `/unit` `/layout` `/pdf` `/import*` `/unit/complete` `/bookmark` | `service` 资料段 + `import.ts` + `structure.ts` + `pdf.ts` + `core/layout` | `materials/<mid>/**`、`progress.json` |
 | **阅读** | `pages/learn.tsx`（今日）、`pages/plan.tsx`（目标详情） | `/today` `/plans` `/plan/*` `/quiz/*` | `service` 目标段 + `core/knowledge` + `core/plans` + `core/srs` | `plans/`、`knowledge.json`、`quiz-sessions/` |
 | **笔记/自编书（冻结）** | `pages/insights.tsx`、`pages/book.tsx`（导航隐藏） | `/insights` `/concept` `/books` `/book/*` | `insights.ts` + `books.ts` + `core/concepts|insights|books` | `concepts/`、`insights/`、`books/` |
 | **设置/生成** | `pages/settings.tsx` + 各页轮询 | `/settings*` `/generate/*` `/jobs/*` | `generation.ts` + `jobs.ts` + `providers/*` | `settings.json`、`jobs/*.json`、`usage.json` |
@@ -36,7 +36,7 @@
 ### 端点速查：路径 → 文件（改接口先查这里，不必 grep 路径字符串）
 
 - **GET**：`/health` `/settings` `/jobs` `/jobs/:id` `/usage` → `routes/admin.ts`；`/library` `/material` `/unit` `/layout` → `routes/library.ts`；`/clock` `/due` `/today` → `routes/reading.ts`；`/plans` `/plan` → `routes/plans.ts`；`/quiz` `/quiz/sessions` `/quiz/session` → `routes/practice.ts`；`/concepts` `/concept` `/insights` `/insight` `/books` `/book` `/book/chapter` `/book/export` → `routes/notes.ts`
-- **POST**：`/import/upload` → `routes/import.ts`；`/import` `/import/url` `/material/archive` `/material/delete` `/unit/complete` `/unit/uncomplete` → `routes/library.ts`；`/clock` `/review` → `routes/reading.ts`；`/goal/create` `/plan/create` `/plan/update` `/plan/close` `/plan/delete` `/plan/retry-chat` `/plan/concepts` → `routes/plans.ts`；`/quiz/session/*` `/quiz/submit` → `routes/practice.ts`；`/insight/*` `/book/progress` `/book/delete` → `routes/notes.ts`；`/generate/*` `/ask` `/blocks/merge` `/jobs/:id/cancel` → `routes/generate.ts`；`/settings` `/settings/test` `/plugin/restart` → `routes/admin.ts`
+- **POST**：`/import/upload` → `routes/import.ts`；`/import` `/import/url` `/material/archive` `/material/delete` `/unit/complete` `/unit/uncomplete` `/bookmark` → `routes/library.ts`；`/clock` `/review` → `routes/reading.ts`；`/goal/create` `/plan/create` `/plan/update` `/plan/close` `/plan/delete` `/plan/retry-chat` `/plan/concepts` → `routes/plans.ts`；`/quiz/session/*` `/quiz/submit` → `routes/practice.ts`；`/insight/*` `/book/progress` `/book/delete` → `routes/notes.ts`；`/generate/*` `/ask` `/blocks/merge` `/jobs/:id/cancel` → `routes/generate.ts`；`/settings` `/settings/test` `/plugin/restart` → `routes/admin.ts`
 - **兜底**：PDF / 单元资产 / pdf.js 资源由 `http/assets.ts` 处理，在 `routes.ts` 分发器的 GET 末尾调用；未命中一律 404。
 
 ### 工具速查：工具名 → 文件
@@ -51,7 +51,7 @@
 
 service.ts / generation.ts / routes.ts / tools.ts 都只是外壳，方法体在对应的域文件里：
 
-- 资料/单元/导入/版面：`service/library.ts`（`library` `materialState` `pdfSource` `pdfAvailable` `unit` `unitMaterial` `complete` `uncomplete` `importOp` `importUpload` `importFromUrl` `structureSet` `layout` `mergeBlock` `manifest` `archiveMaterial` `deleteMaterial`）
+- 资料/单元/导入/版面：`service/library.ts`（`library` `materialState` `pdfSource` `pdfAvailable` `unit` `setBookmark` `unitMaterial` `complete` `uncomplete` `importOp` `importUpload` `importFromUrl` `structureSet` `layout` `mergeBlock` `manifest` `archiveMaterial` `deleteMaterial`）
 - 今日/复习/概念：`service/learning.ts`（`due` `todayView` `review` `concepts` `conceptView`）
 - 目标/裁剪/结案：`service/plans.ts`（`createGoal` `promptPlanInChat` `planList` `goalConceptLevels` `goalProgressOf` `planView` `createPlan` `updatePlan` `closePlan` `setPlanGeneration` `deletePlan`）
 - 写作/校验/题库/块：`service/authoring.ts`（`writeUnit` `writeConcepts` `verifyUnit` `hasNotes` `quiz` `writeQuiz` `writeBlocks` `submitQuiz` `attachInsights`）
